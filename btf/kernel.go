@@ -249,7 +249,7 @@ func (c *Cache) Modules() ([]string, error) {
 	}
 
 	entries = slices.DeleteFunc(entries, func(s string) bool {
-		return s == "vmlinux"
+		return s == "vmlinux" || filepath.Ext(s) != ""
 	})
 
 	sort.Strings(entries)

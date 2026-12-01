@@ -418,11 +418,16 @@ func newProgramWithOptions(spec *ProgramSpec, opts ProgramOptions) (result *Prog
 		return nil, err
 	}
 
-	handles, err := fixupKfuncs(insns, opts.Cache)
+	handles, err := constructFDArray(insns)
+	if err != nil {
+		return nil, fmt.Errorf("construct FD array: %w", err)
+	}
+	defer handles.Close()
+
+	err = fixupKfuncs(insns, opts.Cache, handles)
 	if err != nil {
 		return nil, fmt.Errorf("fixing up kfuncs: %w", err)
 	}
-	defer handles.Close()
 
 	if len(handles) > 0 {
 		fdArray := handles.fdArray()
@@ -1430,4 +1435,43 @@ func findTargetInProgram(prog *Program, name string, progType ProgramType, attac
 	}
 
 	return spec.TypeID(targetFunc)
+}
+
+func constructFDArray(insns asm.Instructions) (handles, error) {
+	fds := handles{}
+	for _, ins := range insns {
+		if !ins.IsLoadFromMap() {
+			continue
+		}
+
+		fdEr := ins.Map()
+		if fdEr == nil {
+			return nil, fmt.Errorf("map not found for instruction: %v", ins)
+		}
+		m, ok := fdEr.(FDCloser)
+		if !ok {
+			return nil, fmt.Errorf("map not found for instruction: %v", ins)
+		}
+
+		if ins.Src == asm.PseudoMapIdx || ins.Src == asm.PseudoMapIdxValue {
+			mapIdx := int(ins.Constant & math.MaxUint32)
+			if mapIdx >= len(fds) {
+				fds = append(fds, make([]FDCloser, mapIdx-len(fds)+1)...)
+			}
+
+			if existing := fds[mapIdx]; existing != nil && existing.FD() != m.FD() {
+				return nil, fmt.Errorf("map FD mismatch for instruction: %v", ins)
+			}
+
+			fds[mapIdx] = m
+		}
+	}
+
+	for i, fd := range fds {
+		if fd == nil {
+			return nil, fmt.Errorf("map FD not set for index %d", i)
+		}
+	}
+
+	return fds, nil
 }

@@ -272,12 +272,12 @@ func (ins *Instruction) RewriteMapOffset(offset uint32) error {
 		return fmt.Errorf("%s is not a 64 bit load", ins.OpCode)
 	}
 
-	if ins.Src != PseudoMapValue {
+	if ins.Src != PseudoMapValue && ins.Src != PseudoMapIdxValue {
 		return errors.New("not a direct load from a map")
 	}
 
-	fd := uint64(ins.Constant) & math.MaxUint32
-	ins.Constant = int64(uint64(offset)<<32 | fd)
+	fdOrIdx := uint64(ins.Constant) & math.MaxUint32
+	ins.Constant = int64(uint64(offset)<<32 | fdOrIdx)
 	return nil
 }
 
@@ -306,7 +306,15 @@ func (ins *Instruction) AssociateBTFID(id uint32, moduleFD int) error {
 //
 // This covers both loading the map pointer and direct map value loads.
 func (ins *Instruction) IsLoadFromMap() bool {
-	return ins.OpCode == LoadImmOp(DWord) && (ins.Src == PseudoMapFD || ins.Src == PseudoMapValue)
+	return ins.OpCode == LoadImmOp(DWord) && (ins.Src == PseudoMapFD ||
+		ins.Src == PseudoMapValue ||
+		ins.Src == PseudoMapIdx ||
+		ins.Src == PseudoMapIdxValue)
+}
+
+func (ins *Instruction) HasMapIdx() bool {
+	return ins.OpCode == LoadImmOp(DWord) && (ins.Src == PseudoMapIdx ||
+		ins.Src == PseudoMapIdxValue)
 }
 
 // IsFunctionCall returns true if the instruction calls another BPF function.
@@ -383,11 +391,25 @@ func (ins Instruction) Format(f fmt.State, c rune) {
 				fmt.Fprintf(f, "LoadMapPtr dst: %s fd: %d", ins.Dst, fd)
 			}
 
+		case PseudoMapIdx:
+			if m != nil {
+				fmt.Fprintf(f, "LoadMapIdx dst: %s map: %s", ins.Dst, m)
+			} else {
+				fmt.Fprintf(f, "LoadMapIdx dst: %s idx: %d", ins.Dst, fd)
+			}
+
 		case PseudoMapValue:
 			if m != nil {
 				fmt.Fprintf(f, "LoadMapValue dst: %s, map: %s off: %d", ins.Dst, m, ins.mapOffset())
 			} else {
 				fmt.Fprintf(f, "LoadMapValue dst: %s, fd: %d off: %d", ins.Dst, fd, ins.mapOffset())
+			}
+
+		case PseudoMapIdxValue:
+			if m != nil {
+				fmt.Fprintf(f, "LoadMapIdxValue dst: %s map: %s off: %d", ins.Dst, m, ins.mapOffset())
+			} else {
+				fmt.Fprintf(f, "LoadMapIdxValue dst: %s idx: %d off: %d", ins.Dst, fd, ins.mapOffset())
 			}
 		}
 
@@ -958,7 +980,7 @@ func (insns Instructions) encodeMapPointers() error {
 	for iter.Next() {
 		ins := iter.Ins
 
-		if !ins.IsLoadFromMap() {
+		if !ins.IsLoadFromMap() || ins.HasMapIdx() {
 			continue
 		}
 

@@ -16,10 +16,15 @@ import (
 	"github.com/cilium/ebpf/internal/platform"
 )
 
-// handles stores handle objects to avoid gc cleanup
-type handles []*btf.Handle
+type FDCloser interface {
+	asm.FDer
+	Close() error
+}
 
-func (hs *handles) add(h *btf.Handle) (int, error) {
+// handles stores handle objects to avoid gc cleanup
+type handles []FDCloser
+
+func (hs *handles) add(h FDCloser) (int, error) {
 	if h == nil {
 		return 0, nil
 	}
@@ -30,13 +35,12 @@ func (hs *handles) add(h *btf.Handle) (int, error) {
 
 	*hs = append(*hs, h)
 
-	// return length of slice so that indexes start at 1
-	return len(*hs), nil
+	return len(*hs) - 1, nil
 }
 
 func (hs handles) fdArray() []int32 {
 	// first element of fda is reserved as no module can be indexed with 0
-	fda := []int32{0}
+	fda := []int32{}
 	for _, h := range hs {
 		fda = append(fda, int32(h.FD()))
 	}
@@ -252,13 +256,7 @@ const kfuncCallPoisonBase = 0xdedc0de
 // fixupKfuncs loops over all instructions in search for kfunc calls.
 // If at least one is found, the current kernels BTF and module BTFis are searched to set Instruction.Constant
 // and Instruction.Offset to the correct values.
-func fixupKfuncs(insns asm.Instructions, cache *btf.Cache) (_ handles, err error) {
-	closeOnError := func(c io.Closer) {
-		if err != nil {
-			c.Close()
-		}
-	}
-
+func fixupKfuncs(insns asm.Instructions, cache *btf.Cache, fdArray handles) (err error) {
 	iter := insns.Iterate()
 	for iter.Next() {
 		ins := iter.Ins
@@ -267,7 +265,7 @@ func fixupKfuncs(insns asm.Instructions, cache *btf.Cache) (_ handles, err error
 		}
 	}
 
-	return nil, nil
+	return nil
 
 fixups:
 	// Only load kernel BTF if we found at least one kfunc call. kernelSpec can be
@@ -276,14 +274,11 @@ fixups:
 	_, err = cache.Kernel()
 	// ErrNotSupportedOnOS wraps ErrNotSupported, check for it first.
 	if errors.Is(err, internal.ErrNotSupportedOnOS) {
-		return nil, fmt.Errorf("kfuncs are not supported on this platform: %w", err)
+		return fmt.Errorf("kfuncs are not supported on this platform: %w", err)
 	}
 	if err != nil && !errors.Is(err, ErrNotSupported) {
-		return nil, err
+		return err
 	}
-
-	fdArray := make(handles, 0)
-	defer closeOnError(&fdArray)
 
 	for {
 		ins := iter.Ins
@@ -300,7 +295,7 @@ fixups:
 		// check meta, if no meta return err
 		kfm, _ := metadata.(*kfuncMeta)
 		if kfm == nil {
-			return nil, fmt.Errorf("kfuncMetaKey doesn't contain kfuncMeta")
+			return fmt.Errorf("kfuncMetaKey doesn't contain kfuncMeta")
 		}
 
 		// findTargetInKernel returns [btf.ErrNotFound] if the target can't be found
@@ -314,7 +309,7 @@ fixups:
 					// recognizable constant to make it easier to debug.
 					fn, err := asm.BuiltinFuncForPlatform(platform.Native, kfuncCallPoisonBase)
 					if err != nil {
-						return nil, err
+						return err
 					}
 					*ins = fn.Call()
 				} else if ins.OpCode.IsDWordLoad() {
@@ -322,7 +317,7 @@ fixups:
 					ins.Constant = 0
 					ins.Src = 0
 				} else {
-					return nil, fmt.Errorf("only kfunc calls and dword loads may have kfunc metadata")
+					return fmt.Errorf("only kfunc calls and dword loads may have kfunc metadata")
 				}
 
 				iter.Next()
@@ -330,24 +325,24 @@ fixups:
 			}
 
 			// Error on non-weak kfunc not found.
-			return nil, fmt.Errorf("kfunc %q: %w", kfm.Func.Name, ErrNotSupported)
+			return fmt.Errorf("kfunc %q: %w", kfm.Func.Name, ErrNotSupported)
 		}
 		if err != nil {
-			return nil, fmt.Errorf("finding kfunc in kernel: %w", err)
+			return fmt.Errorf("finding kfunc in kernel: %w", err)
 		}
 
 		idx, err := fdArray.add(module)
 		if err != nil {
-			return nil, err
+			return err
 		}
 
 		if err := btf.CheckTypeCompatibility(kfm.Func.Type, target.(*btf.Func).Type); err != nil {
-			return nil, &incompatibleKfuncError{kfm.Func.Name, err}
+			return &incompatibleKfuncError{kfm.Func.Name, err}
 		}
 
 		id, err := spec.TypeID(target)
 		if err != nil {
-			return nil, err
+			return err
 		}
 
 		// bpf_ksym_exists() will result in an ldimm64 with a kfunc reference.
@@ -365,7 +360,7 @@ fixups:
 		}
 	}
 
-	return fdArray, nil
+	return nil
 }
 
 type incompatibleKfuncError struct {

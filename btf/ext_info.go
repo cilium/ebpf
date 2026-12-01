@@ -171,6 +171,92 @@ marshal:
 	return fiBuf.Bytes(), liBuf.Bytes(), nil
 }
 
+// MarshalExtInfoSecs encodes function and line info embedded in insns into .BTF.ext section format.
+func MarshalExtInfoSecs(insns asm.Instructions, sectionName string, b *Builder) (funcInfos, lineInfos []byte, _ error) {
+	var fiCnt, liCnt uint32
+	iter := insns.Iterate()
+	for iter.Next() {
+		if FuncMetadata(iter.Ins) != nil {
+			fiCnt++
+		}
+		if iter.Ins.Source() != nil {
+			liCnt++
+		}
+	}
+
+	if fiCnt == 0 && liCnt == 0 {
+		return nil, nil, nil
+	}
+
+	sectionNameOff, err := b.addString(sectionName)
+	if err != nil {
+		return nil, nil, fmt.Errorf("add section name string: %w", err)
+	}
+
+	var fiBuf, liBuf bytes.Buffer
+	var i uint32
+
+	fiInfo, err := binary.Append(nil, binary.NativeEndian, btfExtInfoSec{
+		SecNameOff: sectionNameOff,
+		NumInfo:    fiCnt,
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("append btfExtInfoSec: %w", err)
+	}
+	_, err = fiBuf.Write(fiInfo)
+	if err != nil {
+		return nil, nil, fmt.Errorf("write btfExtInfoSec: %w", err)
+	}
+
+	liInfo, err := binary.Append(nil, binary.NativeEndian, btfExtInfoSec{
+		SecNameOff: sectionNameOff,
+		NumInfo:    liCnt,
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("append btfExtInfoSec: %w", err)
+	}
+	_, err = liBuf.Write(liInfo)
+	if err != nil {
+		return nil, nil, fmt.Errorf("write btfExtInfoSec: %w", err)
+	}
+
+	iter = insns.Iterate()
+	for iter.Next() {
+		if fn := FuncMetadata(iter.Ins); fn != nil {
+			fi := &FuncOffset{
+				Func:   fn,
+				Offset: iter.Offset * asm.InstructionSize,
+			}
+			if err := fi.marshal(&fiBuf, b); err != nil {
+				return nil, nil, fmt.Errorf("write func info: %w", err)
+			}
+		}
+
+		if source := iter.Ins.Source(); source != nil {
+			var line *Line
+			if l, ok := source.(*Line); ok {
+				line = l
+			} else {
+				line = &Line{
+					line:       source.String(),
+					lineNumber: i,
+				}
+				i++
+			}
+
+			li := &LineOffset{
+				Offset: iter.Offset * asm.InstructionSize,
+				Line:   line,
+			}
+			if err := li.marshal(&liBuf, b); err != nil {
+				return nil, nil, fmt.Errorf("write line info: %w", err)
+			}
+		}
+	}
+
+	return fiBuf.Bytes(), liBuf.Bytes(), nil
+}
+
 // btfExtHeader is found at the start of the .BTF.ext section.
 type btfExtHeader struct {
 	Magic   uint16
@@ -242,7 +328,7 @@ type btfExtCOREHeader struct {
 // header bytes are present, extHeader.HdrLen will be larger than the struct,
 // indicating the presence of a CO-RE extension header.
 func parseBTFExtCOREHeader(r io.Reader, bo binary.ByteOrder, extHeader *btfExtHeader) (*btfExtCOREHeader, error) {
-	extHdrSize := int64(binary.Size(&extHeader))
+	extHdrSize := int64(binary.Size(*extHeader))
 	remainder := int64(extHeader.HdrLen) - extHdrSize
 
 	if remainder == 0 {

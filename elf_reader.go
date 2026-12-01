@@ -662,9 +662,11 @@ func (ec *elfCode) relocateInstruction(ins *asm.Instruction, rel elf.Symbol) err
 		// it's not clear how to encode that into Instruction.
 		name = target.Name
 
-		// The kernel expects the offset in the second basic BPF instruction.
-		ins.Constant = int64(uint64(offset) << 32)
-		ins.Src = asm.PseudoMapValue
+		if ins.Src != asm.PseudoMapIdx && ins.Src != asm.PseudoMapIdxValue {
+			// The kernel expects the offset in the second basic BPF instruction.
+			ins.Constant = int64(uint64(offset) << 32)
+			ins.Src = asm.PseudoMapValue
+		}
 
 	case programSection:
 		switch opCode := ins.OpCode; {

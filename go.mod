@@ -5,9 +5,9 @@ go 1.26.0
 require (
 	github.com/go-quicktest/qt v1.102.0
 	github.com/google/go-cmp v0.7.0
-	github.com/jsimonetti/rtnetlink/v2 v2.2.0
-	golang.org/x/sync v0.24.0
-	golang.org/x/sys v0.49.0
+	github.com/jsimonetti/rtnetlink/v2 v2.3.0
+	golang.org/x/sync v0.25.0
+	golang.org/x/sys v0.50.0
 )
 
 require (

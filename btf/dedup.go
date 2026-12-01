@@ -170,7 +170,7 @@ func (d *deduper) hash(t Type, depthBudget int) (uint64, error) {
 			return 0, err
 		}
 		maphash.WriteComparable(h, sub)
-		_, err = d.hash(t.Type, depthBudget)
+		sub, err = d.hash(t.Type, depthBudget)
 		if err != nil {
 			return 0, err
 		}

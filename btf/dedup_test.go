@@ -99,3 +99,16 @@ func BenchmarkDeduplicateVMLinux(b *testing.B) {
 		}
 	}
 }
+
+func TestDedupHashArrayElementType(t *testing.T) {
+	d := newDeduper()
+	index := &Int{Name: "int", Size: 4}
+	chars := &Array{Index: index, Type: &Int{Name: "char", Size: 1}, Nelems: 4}
+	longs := &Array{Index: index, Type: &Int{Name: "long", Size: 8}, Nelems: 4}
+
+	charsHash, err := d.hash(chars, -1)
+	qt.Assert(t, qt.IsNil(err))
+	longsHash, err := d.hash(longs, -1)
+	qt.Assert(t, qt.IsNil(err))
+	qt.Assert(t, qt.Not(qt.Equals(charsHash, longsHash)))
+}

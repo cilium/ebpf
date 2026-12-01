@@ -55,5 +55,6 @@ func (fd *FD) Disown() int {
 	fd.raw = invalidFd
 
 	fd.cleanup.Stop()
+	runtime.KeepAlive(fd)
 	return value
 }

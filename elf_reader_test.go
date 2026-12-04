@@ -2,6 +2,7 @@ package ebpf
 
 import (
 	"bytes"
+	"debug/elf"
 	"encoding/binary"
 	"errors"
 	"flag"
@@ -9,6 +10,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -1620,4 +1622,53 @@ func selftestName(path string) string {
 	name = strings.TrimSuffix(name, ".bpf")
 
 	return name
+}
+
+// A symbol claiming to be much larger than the file must not make the loader
+// allocate memory for the claimed size.
+func TestLoadFunctionsHugeSymbol(t *testing.T) {
+	const huge = 4<<30 - 8
+
+	raw, err := os.ReadFile("testdata/loader-el.elf")
+	qt.Assert(t, qt.IsNil(err))
+
+	f, err := elf.NewFile(bytes.NewReader(raw))
+	qt.Assert(t, qt.IsNil(err))
+	qt.Assert(t, qt.Equals(f.Class, elf.ELFCLASS64))
+
+	// Patch the size of a program section and its first symbol in place.
+	var secIdx int
+	for i, sec := range f.Sections {
+		if sec.Type == elf.SHT_PROGBITS && sec.Flags&elf.SHF_EXECINSTR != 0 && sec.Name == "static" {
+			secIdx = i
+		}
+	}
+	qt.Assert(t, qt.Not(qt.Equals(secIdx, 0)))
+
+	bo := f.ByteOrder
+	shoff := bo.Uint64(raw[0x28:])
+	shentsize := uint64(bo.Uint16(raw[0x3a:]))
+	bo.PutUint64(raw[shoff+uint64(secIdx)*shentsize+0x20:], huge) // sh_size
+
+	syms, err := f.Symbols()
+	qt.Assert(t, qt.IsNil(err))
+	for _, sec := range f.Sections {
+		if sec.Type != elf.SHT_SYMTAB {
+			continue
+		}
+		for i, sym := range syms {
+			if int(sym.Section) == secIdx && sym.Value == 0 {
+				// Symbols() omits the null symbol at index 0.
+				bo.PutUint64(raw[sec.Offset+uint64(i+1)*elf.Sym64Size+16:], huge) // st_size
+			}
+		}
+	}
+
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	_, err = LoadCollectionSpecFromReader(bytes.NewReader(raw))
+	runtime.ReadMemStats(&after)
+
+	qt.Assert(t, qt.IsNotNil(err))
+	qt.Assert(t, qt.IsTrue(after.TotalAlloc-before.TotalAlloc < 1<<30), qt.Commentf("allocated %d bytes", after.TotalAlloc-before.TotalAlloc))
 }

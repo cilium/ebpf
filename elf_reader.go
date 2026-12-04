@@ -434,6 +434,10 @@ func (ec *elfCode) loadProgramSections() (map[string]*ProgramSpec, error) {
 	return progs, nil
 }
 
+// maxInsnsPrealloc is the maximum number of instructions to allocate space for
+// ahead of decoding a symbol. Larger symbols grow as needed.
+const maxInsnsPrealloc = 4096
+
 // loadFunctions extracts instruction streams from the given program section
 // starting at each symbol in the section. The section's symbols must already
 // be narrowed down to STT_NOTYPE (emitted by clang <8) or STT_FUNC.
@@ -466,7 +470,9 @@ func (ec *elfCode) loadFunctions(sec *elfSection) (map[string]asm.Instructions, 
 
 		// Decode the symbol's instruction stream, limited to its size.
 		sr := internal.NewBufferedSectionReader(sec, int64(sym.Value), int64(sym.Size))
-		insns := make(asm.Instructions, 0, sym.Size/asm.InstructionSize)
+		// sym.Size is taken from the ELF as-is and isn't validated against the
+		// size of the file, so don't trust it for allocating up front.
+		insns := make(asm.Instructions, 0, min(sym.Size/asm.InstructionSize, maxInsnsPrealloc))
 		insns, err := asm.AppendInstructions(insns, sr, ec.ByteOrder, platform.Linux)
 		if err != nil {
 			return nil, fmt.Errorf("decoding instructions for symbol %s in section %s: %w", sym.Name, sec.Name, err)

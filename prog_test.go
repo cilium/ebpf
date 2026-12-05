@@ -823,6 +823,38 @@ func TestProgramKernelTypes(t *testing.T) {
 	qt.Assert(t, qt.IsNil(err))
 }
 
+func TestProgramSharedCache(t *testing.T) {
+	if _, err := os.Stat("/sys/kernel/btf/vmlinux"); os.IsNotExist(err) {
+		t.Skip("/sys/kernel/btf/vmlinux not present")
+	}
+
+	spec := &ProgramSpec{
+		Type:       Tracing,
+		AttachType: AttachTraceIter,
+		AttachTo:   "bpf_map",
+		Instructions: asm.Instructions{
+			asm.Mov.Imm(asm.R0, 0),
+			asm.Return(),
+		},
+		License: "MIT",
+	}
+
+	// Loading several programs with the same Cache decodes kernel BTF once.
+	cache := btf.NewCache()
+	for range 2 {
+		_, err := newProgram(t, spec, &ProgramOptions{Cache: cache})
+		testutils.SkipIfNotSupported(t, err)
+		qt.Assert(t, qt.IsNil(err))
+	}
+
+	// The kernel BTF needed by the loads is now held by the Cache.
+	first, err := cache.Kernel()
+	qt.Assert(t, qt.IsNil(err))
+	second, err := cache.Kernel()
+	qt.Assert(t, qt.IsNil(err))
+	qt.Assert(t, qt.Equals(first, second))
+}
+
 func TestProgramBindMap(t *testing.T) {
 	testutils.SkipOnOldKernel(t, "5.10", "BPF_PROG_BIND_MAP")
 

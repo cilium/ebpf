@@ -104,6 +104,15 @@ type ProgramOptions struct {
 	// pass BTF information for kernel modules when it's not present on
 	// KernelTypes.
 	ExtraRelocationTargets []*btf.Spec
+
+	// Cache amortises the cost of decoding kernel BTF across multiple program
+	// loads. Callers loading more than one program should allocate a Cache via
+	// [btf.NewCache] and share it across loads.
+	// If nil, a fresh cache is allocated per load and discarded.
+	//
+	// Programs loaded as part of a Collection use [CollectionOptions.Cache]
+	// instead and ignore this field.
+	Cache *btf.Cache
 }
 
 // ProgramSpec defines a Program.
@@ -284,7 +293,12 @@ func NewProgramWithOptions(spec *ProgramSpec, opts ProgramOptions) (*Program, er
 		return nil, errors.New("can't load a program from a nil spec")
 	}
 
-	prog, err := newProgramWithOptions(spec, opts, btf.NewCache())
+	cache := opts.Cache
+	if cache == nil {
+		cache = btf.NewCache()
+	}
+
+	prog, err := newProgramWithOptions(spec, opts, cache)
 	if errors.Is(err, asm.ErrUnsatisfiedMapReference) {
 		return nil, fmt.Errorf("cannot load program without loading its whole collection: %w", err)
 	}

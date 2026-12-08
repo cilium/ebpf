@@ -172,11 +172,8 @@ jobs:
         with:
           go-version: '${{ env.prev_go_version }}'
 
-      - run: go install github.com/ti-mo/vimto@latest
+      - uses: go-vimto/vimto@v0.5.0
       - run: go install gotest.tools/gotestsum@v1.12.3
-
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86
-      - run: sudo chmod 0666 /dev/kvm
 
       - name: Test with selftests
         env:
@@ -215,10 +212,10 @@ jobs:
         with:
           go-version: '${{ env.go_version }}'
 
+      - uses: go-vimto/vimto@v0.5.0
+        with:
+          qemu_arch: arm64
       - run: go install gotest.tools/gotestsum@v1.12.3
-      - run: go install github.com/ti-mo/vimto@latest
-
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-arm
 
       - name: Test
         run: GOARCH=arm64 gotestsum --raw-command --ignore-non-json-output-lines --junitfile junit.xml -- vimto -userland alpine -kernel :stable -- go test -short -json ./...
@@ -256,11 +253,8 @@ jobs:
         with:
           go-version: '${{ env.go_version }}'
 
+      - uses: go-vimto/vimto@v0.5.0
       - run: go install gotest.tools/gotestsum@v1.12.3
-      - run: go install github.com/ti-mo/vimto@latest
-
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86
-      - run: sudo chmod 0666 /dev/kvm
 
       - name: Test without selftests
         run: gotestsum --raw-command --ignore-non-json-output-lines --junitfile junit.xml -- vimto -kernel :${{ matrix.version }} -- go test -short -count 1 -json ./...
@@ -285,10 +279,7 @@ jobs:
         with:
           go-version: '${{ env.go_version }}'
 
-      - run: go install github.com/ti-mo/vimto@latest
-
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86
-      - run: sudo chmod 0666 /dev/kvm
+      - uses: go-vimto/vimto@v0.5.0
 
       - name: Benchmark
         run: vimto -kernel :stable-selftests -- go test -short -run '^$' -bench . -benchtime=1x ./...

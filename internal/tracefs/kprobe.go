@@ -414,12 +414,13 @@ func NewEvent(args ProbeArgs) (*Event, error) {
 //
 // Returns os.ErrClosed if the event has already been closed before.
 func (evt *Event) Close() error {
+	evt.cleanup.Stop()
+
 	if evt.id == 0 {
 		return os.ErrClosed
 	}
-
 	evt.id = 0
-	evt.cleanup.Stop()
+
 	pe := fmt.Sprintf("%s/%s", evt.group, evt.name)
 	return removeEvent(evt.typ, pe)
 }

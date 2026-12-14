@@ -95,3 +95,33 @@ func TestMemoryClose(t *testing.T) {
 	// unmap panics if the operation fails.
 	mm.close()
 }
+
+func TestMemoryArenaMapExtra(t *testing.T) {
+	testutils.SkipOnOldKernel(t, "6.9", "arena maps")
+
+	addr := uint64(1 << 44)
+	if runtime.GOARCH == "arm64" {
+		addr = 1 << 32
+	}
+
+	m, err := newMap(t, &MapSpec{
+		Type:       Arena,
+		MaxEntries: 1,
+		Flags:      sys.BPF_F_MMAPABLE,
+		MapExtra:   addr,
+	}, nil)
+	testutils.SkipIfNotSupported(t, err)
+	qt.Assert(t, qt.IsNil(err))
+
+	mm, err := m.Memory()
+	qt.Assert(t, qt.IsNil(err))
+
+	want := []byte{1, 2, 3, 4}
+	_, err = mm.WriteAt(want, 0)
+	qt.Assert(t, qt.IsNil(err))
+
+	got := make([]byte, len(want))
+	_, err = mm.ReadAt(got, 0)
+	qt.Assert(t, qt.IsNil(err))
+	qt.Assert(t, qt.DeepEquals(got, want))
+}

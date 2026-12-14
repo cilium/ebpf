@@ -230,6 +230,10 @@ func Munmap(b []byte) (err error) {
 	return errNonLinux()
 }
 
+func MunmapPtr(addr unsafe.Pointer, length uintptr) (err error) {
+	return errNonLinux()
+}
+
 type PerfEventAttr struct {
 	Type               uint32
 	Size               uint32

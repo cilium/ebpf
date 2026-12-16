@@ -143,7 +143,8 @@ type Lease struct {
 // ReadSample blocks and reads the next sample from the BPF ringbuf. The
 // returned data aliases shared ring memory and is only valid until the next
 // call to [Lease.Commit] or until the surrounding [RawReader.WithLease]
-// callback returns.
+// callback returns. remain is the minimum number of bytes remaining in the
+// ring buffer after this sample.
 //
 // If the returned data is nil, the sample was discarded by the producer.
 //

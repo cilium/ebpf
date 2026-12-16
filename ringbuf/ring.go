@@ -14,9 +14,9 @@ import (
 type ringReader struct {
 	prod_pos, cons_pos *atomic.Uintptr
 
-	// Local consumer position to support reading multiple messages from the ring
-	// before committing.
-	localCons uintptr
+	// Local consumer and producer positions to support reading multiple
+	// messages from the ring before committing or reloading shared memory.
+	localCons, localProd uintptr
 
 	// mask is the range of valid record start offsets, limited to the first half
 	// of the double-mapped data pages.
@@ -29,10 +29,12 @@ type ringReader struct {
 // newRingReader creates a new ringReader with the given producer and consumer
 // pointers and data pages.
 func newRingReader(cons_ptr, prod_ptr *atomic.Uintptr, data []byte) *ringReader {
+	cons := cons_ptr.Load()
 	return &ringReader{
 		prod_pos:  prod_ptr,
 		cons_pos:  cons_ptr,
-		localCons: cons_ptr.Load(),
+		localCons: cons,
+		localProd: cons,
 		// cap is always a power of two
 		mask: uintptr(cap(data)/2 - 1),
 		data: data,
@@ -59,8 +61,8 @@ func (rr *ringReader) commit() {
 }
 
 // readSample returns the next sample from the ring buffer. data contains the
-// sample's bytes, remain is the remaining number of bytes in the buffer after
-// this sample.
+// sample's bytes, remain is the minimum number of bytes remaining in the
+// buffer after this sample.
 //
 // Returns [errEOR] if the end of the ring is reached. Any other errors indicate
 // an integrity issue with the ring and are unrecoverable, meaning the ring
@@ -71,12 +73,17 @@ func (rr *ringReader) commit() {
 // [ringReader.commit] must be called to advance the consumer position after
 // every nil error, even if data is nil.
 func (rr *ringReader) readSample() (data []byte, remain int, err error) {
-	// Read kernel memory once per wakeup to avoid TOCTOU and unnecessary
-	// synchronization.
-	prod := rr.prod_pos.Load()
 	cons := rr.localCons
+	prod := rr.localProd
+	if prod == cons {
+		// Read kernel memory once per batch to avoid TOCTOU and unnecessary
+		// synchronization while draining already-observed samples.
+		prod = rr.prod_pos.Load()
+		rr.localProd = prod
+	}
 
-	if remaining := prod - cons; remaining == 0 {
+	remaining := prod - cons
+	if remaining == 0 {
 		return nil, 0, errEOR
 	} else if remaining < sys.BPF_RINGBUF_HDR_SZ {
 		return nil, 0, fmt.Errorf("read record header: %w", io.ErrUnexpectedEOF)
@@ -103,18 +110,28 @@ retry:
 	}
 
 	cons += sys.BPF_RINGBUF_HDR_SZ
+	remaining -= sys.BPF_RINGBUF_HDR_SZ
 
 	aligned := uintptr(header.dataLenAligned())
-	if remaining := prod - cons; remaining < aligned {
+	if remaining < aligned {
 		return nil, 0, fmt.Errorf("read sample data: %w", io.ErrUnexpectedEOF)
 	}
 
 	start = cons & rr.mask
 	cons += aligned
+	remaining -= aligned
 
 	rr.localCons = cons
 
-	remain = int(prod - cons)
+	if remaining == 0 {
+		// Refresh prod_pos before reporting an empty ring so callers using
+		// remain == 0 to end a batch observe records submitted mid-batch.
+		prod := rr.prod_pos.Load()
+		rr.localProd = prod
+		remaining = prod - cons
+	}
+
+	remain = int(remaining)
 	data = rr.data[start : start+uintptr(header.dataLen())]
 
 	if header.isDiscard() {

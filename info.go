@@ -52,11 +52,13 @@ type MapInfo struct {
 	// Name as supplied by user space at load time. Available from 4.15.
 	Name string
 
-	id       MapID
-	btf      btf.ID
-	mapExtra uint64
-	memlock  uint64
-	frozen   bool
+	id             MapID
+	btf            btf.ID
+	btfKeyTypeID   btf.TypeID
+	btfValueTypeID btf.TypeID
+	mapExtra       uint64
+	memlock        uint64
+	frozen         bool
 }
 
 // minimalMapInfoFromFd queries the minimum information needed to create a Map
@@ -117,6 +119,8 @@ func newMapInfoFromFd(fd *sys.FD) (*MapInfo, error) {
 		unix.ByteSliceToString(info.Name[:]),
 		MapID(info.Id),
 		btf.ID(info.BtfId),
+		info.BtfKeyTypeId,
+		info.BtfValueTypeId,
 		info.MapExtra,
 		0,
 		false,
@@ -184,6 +188,28 @@ func (mi *MapInfo) ID() (MapID, bool) {
 // supports the field but the Map was loaded without BTF information.)
 func (mi *MapInfo) BTFID() (btf.ID, bool) {
 	return mi.btf, mi.btf > 0
+}
+
+// BTFKeyTypeID returns the BTF type ID of the Map's key within the BTF blob
+// identified by [MapInfo.BTFID].
+//
+// Available from 4.18.
+//
+// The bool return value indicates whether this optional field is available and
+// populated.
+func (mi *MapInfo) BTFKeyTypeID() (btf.TypeID, bool) {
+	return mi.btfKeyTypeID, mi.btfKeyTypeID > 0
+}
+
+// BTFValueTypeID returns the BTF type ID of the Map's value within the BTF
+// blob identified by [MapInfo.BTFID].
+//
+// Available from 4.18.
+//
+// The bool return value indicates whether this optional field is available and
+// populated.
+func (mi *MapInfo) BTFValueTypeID() (btf.TypeID, bool) {
+	return mi.btfValueTypeID, mi.btfValueTypeID > 0
 }
 
 // MapExtra returns an opaque field whose meaning is map-specific.

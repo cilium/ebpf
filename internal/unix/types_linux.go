@@ -168,6 +168,10 @@ func Munmap(b []byte) (err error) {
 	return linux.Munmap(b)
 }
 
+func MunmapPtr(addr unsafe.Pointer, length uintptr) (err error) {
+	return linux.MunmapPtr(addr, length)
+}
+
 func PerfEventOpen(attr *PerfEventAttr, pid int, cpu int, groupFd int, flags int) (fd int, err error) {
 	return linux.PerfEventOpen(attr, pid, cpu, groupFd, flags)
 }

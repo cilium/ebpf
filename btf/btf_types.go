@@ -63,9 +63,9 @@ const (
 
 const (
 	btfTypeKindShift     = 24
-	btfTypeKindLen       = 5
+	btfTypeKindLen       = 7
 	btfTypeVlenShift     = 0
-	btfTypeVlenMask      = 16
+	btfTypeVlenMask      = 24
 	btfTypeKindFlagShift = 31
 	btfTypeKindFlagMask  = 1
 )

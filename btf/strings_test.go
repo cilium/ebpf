@@ -11,6 +11,7 @@ import (
 func TestStringTable(t *testing.T) {
 	const in = "\x00one\x00two\x00"
 	const splitIn = "three\x00four\x00"
+	const chainedIn = "five\x00"
 
 	st, err := readStringTable(strings.NewReader(in), nil)
 	if err != nil {
@@ -19,6 +20,12 @@ func TestStringTable(t *testing.T) {
 
 	// Parse string table of split BTF
 	split, err := readStringTable(strings.NewReader(splitIn), st)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Parse string table of split BTF which uses split BTF as base
+	chained, err := readStringTable(strings.NewReader(chainedIn), split)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,10 +39,11 @@ func TestStringTable(t *testing.T) {
 		{5, "two"},
 		{9, "three"},
 		{15, "four"},
+		{20, "five"},
 	}
 
 	for _, tc := range testcases {
-		have, err := split.Lookup(tc.offset)
+		have, err := chained.Lookup(tc.offset)
 		if err != nil {
 			t.Errorf("Offset %d: %s", tc.offset, err)
 			continue

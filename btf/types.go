@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
+	"strings"
 	"unsafe"
 
 	"github.com/cilium/ebpf/asm"
@@ -644,6 +646,103 @@ func (tt *TypeTag) qualify() Type    { return tt.Type }
 func (tt *TypeTag) copy() Type {
 	cpy := *tt
 	return &cpy
+}
+
+type LocParam struct {
+	Size   uint32
+	Flags  LocParamFlags
+	Values []uint32
+}
+
+func (lp *LocParam) Format(fs fmt.State, verb rune) {
+	formatType(fs, verb, lp, "flags=", lp.Flags.String(), "values=", lp.Values)
+}
+
+func (lp *LocParam) TypeName() string { return "" }
+func (lp *LocParam) copy() Type {
+	cpy := *lp
+	cpy.Values = slices.Clone(cpy.Values)
+	return &cpy
+}
+
+type LocParamFlags uint32
+
+func (lpf *LocParamFlags) String() string {
+	var sb strings.Builder
+	rem := *lpf
+	for f := LocParamSigned; f < math.MaxInt32; f = f << 1 {
+		if rem&f != 0 {
+			fmt.Fprint(&sb, locParamFlagToString(f))
+			rem ^= f
+			if rem != 0 {
+				fmt.Fprint(&sb, "|")
+			}
+		}
+	}
+	return sb.String()
+}
+
+const (
+	LocParamSigned LocParamFlags = 1 << iota
+	LocParamConst
+	LocParamAddr
+	LocParamReg
+	LocParamDeref
+	LocParamOffset
+)
+
+func locParamFlagToString(f LocParamFlags) string {
+	name, found := map[LocParamFlags]string{
+		LocParamSigned: "LocParamSigned",
+		LocParamConst:  "LocParamConst",
+		LocParamAddr:   "LocParamAddr",
+		LocParamReg:    "LocParamReg",
+		LocParamDeref:  "LocParamDeref",
+		LocParamOffset: "LocParamOffset",
+	}[f]
+
+	if !found {
+		return fmt.Sprintf("LocParamFlags(%d)", f)
+	}
+
+	return name
+}
+
+type LocProto struct {
+	Params []Type
+}
+
+func (lp *LocProto) Format(fs fmt.State, verb rune) {
+	formatType(fs, verb, lp, lp.Params)
+}
+
+func (lp *LocProto) TypeName() string { return "" }
+func (lp *LocProto) copy() Type {
+	cpy := *lp
+	cpy.Params = slices.Clone(cpy.Params)
+	return &cpy
+}
+
+type LocSec struct {
+	Name string
+	Locs []Loc
+}
+
+func (ls *LocSec) Format(fs fmt.State, verb rune) {
+	formatType(fs, verb, ls, "#locs=", len(ls.Locs))
+}
+
+func (ls *LocSec) TypeName() string { return ls.Name }
+func (ls *LocSec) copy() Type {
+	cpy := *ls
+	cpy.Locs = slices.Clone(cpy.Locs)
+	return &cpy
+}
+
+type Loc struct {
+	Func     Type
+	LocProto Type
+	Offset   uint32
 }
 
 // cycle is a type which had to be elided since it exceeded maxTypeDepth.

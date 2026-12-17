@@ -40,6 +40,10 @@ const (
 	kindTypeTag // TypeTag
 	// Added 6.0
 	kindEnum64 // Enum64
+	// Added 7.4
+	kindLocParam // LocParam
+	kindLocProto // LocProto
+	kindLocSec   // LocSec
 )
 
 // FuncLinkage describes BTF function linkage metadata.
@@ -63,9 +67,9 @@ const (
 
 const (
 	btfTypeKindShift     = 24
-	btfTypeKindLen       = 5
+	btfTypeKindLen       = 7
 	btfTypeVlenShift     = 0
-	btfTypeVlenMask      = 16
+	btfTypeVlenMask      = 24
 	btfTypeKindFlagShift = 31
 	btfTypeKindFlagMask  = 1
 )
@@ -326,6 +330,12 @@ func (bt *btfType) DataLen() (int, error) {
 	case kindTypeTag:
 	case kindEnum64:
 		return int(unsafe.Sizeof(btfEnum64{})) * bt.Vlen(), nil
+	case kindLocParam:
+		return int(unsafe.Sizeof(uint32(0))) + int(unsafe.Sizeof(uint32(0)))*bt.Vlen(), nil
+	case kindLocProto:
+		return int(unsafe.Sizeof(TypeID(0))) * bt.Vlen(), nil
+	case kindLocSec:
+		return int(unsafe.Sizeof(btfLoc{})) * bt.Vlen(), nil
 	default:
 		return 0, fmt.Errorf("unknown kind: %v", bt.Kind())
 	}
@@ -528,4 +538,46 @@ func unmarshalBtfDeclTag(bdt *btfDeclTag, b []byte, bo binary.ByteOrder) (int, e
 
 	bdt.ComponentIdx = bo.Uint32(b[0:])
 	return btfDeclTagLen, nil
+}
+
+type btfLocParam struct {
+	Flags  LocParamFlags
+	Values []uint32
+}
+
+func unmarshalBtfLocParam(blp *btfLocParam, b []byte, bo binary.ByteOrder) (int, error) {
+	if len(b) < 4 {
+		return 0, fmt.Errorf("not enough bytes to unmarshal btfLocParam")
+	}
+	blp.Flags = LocParamFlags(bo.Uint32(b))
+
+	for i := range blp.Values {
+		if len(b) < 4 {
+			return 0, fmt.Errorf("not enough bytes to unmarshal btfLocParam")
+		}
+
+		blp.Values[i] = bo.Uint32(b[4+i*4:])
+	}
+
+	return 4 + 4*len(blp.Values), nil
+}
+
+type btfLoc struct {
+	Func     TypeID
+	LocProto TypeID
+	Offset   uint32
+}
+
+var btfLocSecSize = int(unsafe.Sizeof(btfLoc{}))
+
+func unmarshalBtfLoc(bls *btfLoc, b []byte, bo binary.ByteOrder) (int, error) {
+	if len(b) < btfLocSecSize {
+		return 0, fmt.Errorf("not enough bytes to unmarshal btfLocSec")
+	}
+
+	bls.Func = TypeID(bo.Uint32(b[0:]))
+	bls.LocProto = TypeID(bo.Uint32(b[4:]))
+	bls.Offset = bo.Uint32(b[8:])
+
+	return btfLocSecSize, nil
 }

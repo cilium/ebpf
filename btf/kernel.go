@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 
 	"github.com/cilium/ebpf/internal"
@@ -69,6 +70,55 @@ func LoadKernelSpec() (*Spec, error) {
 	return spec, err
 }
 
+// LoadKernelInlineSpec returns the current kernel's inlined callsite BTF information.
+//
+// Defaults to /sys/kernel/btf/vmlinux.inline. Returns an error wrapping [ErrNotSupported] if BTF
+// or inlined callsite BTF is not enabled.
+//
+// Consider using [Cache] instead.
+func LoadKernelInlineSpec() (*Spec, error) {
+	base, err := LoadKernelSpec()
+	if err != nil {
+		return nil, err
+	}
+
+	return loadKernelInlineSpec(base)
+}
+
+func loadKernelInlineSpec(base *Spec) (*Spec, error) {
+	fh, err := os.Open("/sys/kernel/btf/vmlinux.inline")
+	if err != nil {
+		return nil, err
+	}
+	defer fh.Close()
+
+	info, err := fh.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("%w: stat vmlinux.inline: %w", ErrNotSupported, err)
+	}
+
+	// NB: It's not safe to mmap arbitrary files because mmap(2) doesn't
+	// guarantee that changes made after mmap are not visible in the mapping.
+	//
+	// This is not a problem for vmlinux.inline, since it is always a read-only file.
+	raw, err := unix.Mmap(int(fh.Fd()), 0, int(info.Size()), unix.PROT_READ, unix.MAP_PRIVATE)
+	if err != nil {
+		return LoadSplitSpecFromReader(fh, base)
+	}
+
+	spec, err := loadRawSpec(raw, base)
+	if err != nil {
+		_ = unix.Munmap(raw)
+		return nil, fmt.Errorf("load vmlinux.inline: %w", err)
+	}
+
+	runtime.AddCleanup(spec.d.sharedBuf, func(b []byte) {
+		_ = unix.Munmap(b)
+	}, raw)
+
+	return spec, nil
+}
+
 // LoadKernelModuleSpec returns the BTF information for the named kernel module.
 //
 // Using [Cache.Module] is faster when loading BTF for more than one module.
@@ -102,6 +152,38 @@ func loadKernelModuleSpec(module string, base *Spec) (*Spec, error) {
 
 	return LoadSplitSpecFromReader(fh, base)
 }
+
+// LoadKernelModuleInlineSpec returns the BTF inlined callsite information for the named kernel module.
+//
+// Using [Cache.ModuleInline] is faster when loading BTF for more than one module.
+//
+// Defaults to /sys/kernel/btf/<module>.inline.
+// Returns an error wrapping ErrNotSupported if BTF is not enabled.
+// Returns an error wrapping fs.ErrNotExist if BTF or BTF.inline for the specific module doesn't exist.
+func LoadKernelModuleInlineSpec(module string) (*Spec, error) {
+	base, err := LoadKernelModuleSpec(module)
+	if err != nil {
+		return nil, err
+	}
+
+	return loadKernelModuleInlineSpec(module, base)
+}
+
+func loadKernelModuleInlineSpec(module string, base *Spec) (*Spec, error) {
+	dir, file := filepath.Split(module)
+	if dir != "" || filepath.Ext(file) != "" {
+		return nil, fmt.Errorf("invalid module name %q", module)
+	}
+
+	fh, err := os.Open(filepath.Join("/sys/kernel/btf", module+kernelModuleExtraSuffix))
+	if err != nil {
+		return nil, err
+	}
+
+	return LoadSplitSpecFromReader(fh, base)
+}
+
+const kernelModuleExtraSuffix = ".extra"
 
 // findVMLinux scans multiple well-known paths for vmlinux kernel images.
 func findVMLinux() (*os.File, error) {
@@ -141,10 +223,12 @@ func findVMLinux() (*os.File, error) {
 //
 // It is safe for concurrent use.
 type Cache struct {
-	mu            sync.RWMutex
-	kernelTypes   *Spec
-	moduleTypes   map[string]*Spec
-	loadedModules []string
+	mu                sync.RWMutex
+	kernelTypes       *Spec
+	kernelInlineTypes *Spec
+	moduleTypes       map[string]*Spec
+	moduleInlineTypes map[string]*Spec
+	loadedModules     []string
 }
 
 // NewCache returns an empty Cache.
@@ -181,6 +265,38 @@ func (c *Cache) kernel() (*Spec, error) {
 	var err error
 	c.kernelTypes, err = LoadKernelSpec()
 	return c.kernelTypes, err
+}
+
+// KernelInline is equivalent to [LoadKernelInlineSpec], except that repeated calls do
+// not copy the Spec.
+//
+// Returns an error wrapping [ErrNotSupported] if BTF or BTF inline is not enabled.
+func (c *Cache) KernelInline() (*Spec, error) {
+	c.mu.RLock()
+	if c.kernelInlineTypes != nil {
+		spec := c.kernelInlineTypes
+		c.mu.RUnlock()
+		return spec, nil
+	}
+	c.mu.RUnlock()
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.kernelInline()
+}
+
+func (c *Cache) kernelInline() (*Spec, error) {
+	if c.kernelInlineTypes != nil {
+		return c.kernelInlineTypes, nil
+	}
+
+	base, err := c.kernel()
+	if err != nil {
+		return nil, err
+	}
+
+	c.kernelInlineTypes, err = loadKernelInlineSpec(base)
+	return c.kernelInlineTypes, err
 }
 
 // Module is equivalent to [LoadKernelModuleSpec], except that repeated calls do
@@ -220,6 +336,43 @@ func (c *Cache) Module(name string) (*Spec, error) {
 	return spec, nil
 }
 
+// Module is equivalent to [LoadKernelModuleSpec], except that repeated calls do
+// not copy the spec.
+//
+// All modules also share the return value of [Kernel] as their base.
+func (c *Cache) ModuleInline(name string) (*Spec, error) {
+	c.mu.RLock()
+	if spec := c.moduleInlineTypes[name]; spec != nil {
+		c.mu.RUnlock()
+		return spec, nil
+	}
+	c.mu.RUnlock()
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if spec := c.moduleInlineTypes[name]; spec != nil {
+		return spec, nil
+	}
+
+	if c.moduleInlineTypes == nil {
+		c.moduleInlineTypes = make(map[string]*Spec)
+	}
+
+	base, err := c.kernel()
+	if err != nil {
+		return nil, err
+	}
+
+	spec, err := loadKernelModuleSpec(name, base)
+	if err != nil {
+		return nil, err
+	}
+
+	c.moduleInlineTypes[name] = spec
+	return spec, nil
+}
+
 // Modules returns a sorted list of all loaded modules.
 func (c *Cache) Modules() ([]string, error) {
 	c.mu.RLock()
@@ -249,7 +402,7 @@ func (c *Cache) Modules() ([]string, error) {
 	}
 
 	entries = slices.DeleteFunc(entries, func(s string) bool {
-		return s == "vmlinux"
+		return s == "vmlinux" || strings.HasSuffix(s, kernelModuleExtraSuffix)
 	})
 
 	sort.Strings(entries)

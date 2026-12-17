@@ -159,6 +159,9 @@ func ExampleType_validTypes() {
 	var _ Type = &Var{}
 	var _ Type = &Datasec{}
 	var _ Type = &Float{}
+	var _ Type = &LocParam{}
+	var _ Type = &LocProto{}
+	var _ Type = &LocSec{}
 }
 
 func TestType(t *testing.T) {
@@ -198,6 +201,9 @@ func TestType(t *testing.T) {
 		},
 		func() Type { return &Float{} },
 		func() Type { return &TypeTag{Type: &Void{}} },
+		func() Type { return &LocParam{Size: 8, Flags: LocParamReg, Values: []uint32{1}} },
+		func() Type { return &LocProto{Params: []Type{&Void{}}} },
+		func() Type { return &LocSec{Name: ".text", Locs: []Loc{{Func: &Void{}, LocProto: &Void{}, Offset: 0}}} },
 		func() Type { return &cycle{&Void{}} },
 	}
 

@@ -448,6 +448,22 @@ func (e *encoder) deflateType(buf []byte, typ Type) (_ []byte, err error) {
 	case *TypeTag:
 		err = e.deflateTypeTag(&raw, v)
 
+	case *LocParam:
+		raw.SetKind(kindLocParam)
+		raw.SetSize(v.Size)
+		raw.SetVlen(len(v.Values))
+		buf, err = binary.Append(buf, e.Order, btfLocParam{Flags: v.Flags, Values: v.Values})
+
+	case *LocProto:
+		raw.SetKind(kindLocProto)
+		raw.SetVlen(len(v.Params))
+		buf, err = e.deflateLocProtoParams(buf, &raw, v)
+
+	case *LocSec:
+		raw.SetKind(kindLocSec)
+		raw.SetVlen(len(v.Locs))
+		buf, err = e.deflateLocSecLocs(buf, &raw, v)
+
 	default:
 		return nil, fmt.Errorf("don't know how to deflate %T", v)
 	}
@@ -702,6 +718,37 @@ func (e *encoder) deflateVarSecinfos(buf []byte, vars []VarSecinfo) ([]byte, err
 		}
 	}
 	return buf, nil
+}
+
+func (e *encoder) deflateLocProtoParams(buf []byte, raw *btfType, locProto *LocProto) ([]byte, error) {
+	var err error
+	for _, p := range locProto.Params {
+		buf, err = binary.Append(buf, e.Order, e.id(p))
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return buf, err
+}
+
+func (e *encoder) deflateLocSecLocs(buf []byte, raw *btfType, locSec *LocSec) ([]byte, error) {
+	var bl btfLoc
+	var err error
+	for _, l := range locSec.Locs {
+		bl = btfLoc{
+			Func:     e.id(l.Func),
+			LocProto: e.id(l.LocProto),
+			Offset:   l.Offset,
+		}
+
+		buf, err = binary.Append(buf, e.Order, bl)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return buf, err
 }
 
 // MarshalMapKV creates a BTF object containing a map key and value.

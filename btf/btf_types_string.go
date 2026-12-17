@@ -68,11 +68,14 @@ func _() {
 	_ = x[kindDeclTag-17]
 	_ = x[kindTypeTag-18]
 	_ = x[kindEnum64-19]
+	_ = x[kindLocParam-20]
+	_ = x[kindLocProto-21]
+	_ = x[kindLocSec-22]
 }
 
-const _btfKind_name = "UnknownIntPointerArrayStructUnionEnumForwardTypedefVolatileConstRestrictFuncFuncProtoVarDatasecFloatDeclTagTypeTagEnum64"
+const _btfKind_name = "UnknownIntPointerArrayStructUnionEnumForwardTypedefVolatileConstRestrictFuncFuncProtoVarDatasecFloatDeclTagTypeTagEnum64LocParamLocProtoLocSec"
 
-var _btfKind_index = [...]uint8{0, 7, 10, 17, 22, 28, 33, 37, 44, 51, 59, 64, 72, 76, 85, 88, 95, 100, 107, 114, 120}
+var _btfKind_index = [...]uint8{0, 7, 10, 17, 22, 28, 33, 37, 44, 51, 59, 64, 72, 76, 85, 88, 95, 100, 107, 114, 120, 128, 136, 142}
 
 func (i btfKind) String() string {
 	idx := int(i) - 0

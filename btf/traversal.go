@@ -43,7 +43,7 @@ func children(typ Type) iter.Seq[*Type] {
 		// the heap.
 		var tags []string
 		switch v := typ.(type) {
-		case *Void, *Int, *Enum, *Fwd, *Float, *declTag:
+		case *Void, *Int, *Enum, *Fwd, *Float, *LocParam, *declTag:
 			// No children to traverse.
 			// declTags is declared as a leaf type since it's parsed into .Tags fields of other types
 			// during unmarshaling.
@@ -142,6 +142,21 @@ func children(typ Type) iter.Seq[*Type] {
 		case *TypeTag:
 			if !yield(&v.Type) {
 				return
+			}
+		case *LocProto:
+			for i := range v.Params {
+				if !yield(&v.Params[i]) {
+					return
+				}
+			}
+		case *LocSec:
+			for i := range v.Locs {
+				if !yield(&v.Locs[i].Func) {
+					return
+				}
+				if !yield(&v.Locs[i].LocProto) {
+					return
+				}
 			}
 		case *cycle:
 			// cycle has children, but we ignore them deliberately.

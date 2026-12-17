@@ -603,6 +603,32 @@ func TestLoadEmptyRawSpec(t *testing.T) {
 	qt.Assert(t, qt.IsNil(err))
 }
 
+func TestVmlinuxInline(t *testing.T) {
+	base := vmlinuxTestdataSpec(t)
+
+	inlineBTF, err := internal.ReadAllCompressed("testdata/vmlinux.inline.btf.gz")
+	qt.Assert(t, qt.IsNil(err))
+
+	inline, err := LoadSplitSpecFromReader(bytes.NewReader(inlineBTF), base)
+	qt.Assert(t, qt.IsNil(err))
+
+	var locsec *LocSec
+	err = inline.TypeByName("inline.text", &locsec)
+	qt.Assert(t, qt.IsNil(err))
+	qt.Assert(t, qt.IsTrue(len(locsec.Locs) > 0))
+
+	loc := locsec.Locs[0]
+	_, ok := loc.Func.(*Func)
+	qt.Assert(t, qt.IsTrue(ok))
+
+	locProto, ok := loc.LocProto.(*LocProto)
+	qt.Assert(t, qt.IsTrue(ok))
+	qt.Assert(t, qt.IsTrue(len(locProto.Params) > 0))
+
+	_, ok = locProto.Params[0].(*LocParam)
+	qt.Assert(t, qt.IsTrue(ok))
+}
+
 func BenchmarkSpecCopy(b *testing.B) {
 	spec := vmlinuxTestdataSpec(b)
 

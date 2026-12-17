@@ -340,6 +340,39 @@ func (d *deduper) hash(t Type, depthBudget int) (uint64, error) {
 		maphash.WriteComparable(h, kindFloat)
 		maphash.WriteComparable(h, *t)
 
+	case *LocParam:
+		maphash.WriteComparable(h, kindLocParam)
+		maphash.WriteComparable(h, t)
+
+	case *LocProto:
+		maphash.WriteComparable(h, kindLocProto)
+		for _, p := range t.Params {
+			sub, err := d.hash(p, depthBudget)
+			if err != nil {
+				return 0, err
+			}
+			maphash.WriteComparable(h, sub)
+		}
+
+	case *LocSec:
+		maphash.WriteComparable(h, kindLocSec)
+		maphash.WriteComparable(h, t.Name)
+		for _, l := range t.Locs {
+			sub, err := d.hash(l.Func, depthBudget)
+			if err != nil {
+				return 0, err
+			}
+			maphash.WriteComparable(h, sub)
+
+			sub, err = d.hash(l.LocProto, depthBudget)
+			if err != nil {
+				return 0, err
+			}
+			maphash.WriteComparable(h, sub)
+
+			maphash.WriteComparable(h, l.Offset)
+		}
+
 	default:
 		return 0, fmt.Errorf("unsupported type for hashing: %T", t)
 	}
@@ -581,6 +614,52 @@ func (d *deduper) typesEquivalent(ta, tb Type, visited []Type) error {
 		}
 		if err := d.typesEquivalent(a.Type, b.Type, visited); err != nil {
 			return err
+		}
+		return nil
+
+	case *LocParam:
+		b, ok := tb.(*LocParam)
+		if !ok {
+			return errNotEquivalent
+		}
+		if a.Flags != b.Flags || a.Size != b.Size || slices.Equal(a.Values, b.Values) {
+			return errNotEquivalent
+		}
+		return nil
+
+	case *LocProto:
+		b, ok := tb.(*LocProto)
+		if !ok {
+			return errNotEquivalent
+		}
+		if len(a.Params) != len(b.Params) {
+			return errNotEquivalent
+		}
+		for i := range a.Params {
+			if err := d.typesEquivalent(a.Params[i], b.Params[i], visited); err != nil {
+				return err
+			}
+		}
+		return nil
+
+	case *LocSec:
+		b, ok := tb.(*LocSec)
+		if !ok {
+			return errNotEquivalent
+		}
+		if a.Name != b.Name || len(a.Locs) != len(b.Locs) {
+			return errNotEquivalent
+		}
+		for i := range a.Locs {
+			if a.Locs[i].Offset != b.Locs[i].Offset {
+				return errNotEquivalent
+			}
+			if err := d.typesEquivalent(a.Locs[i].Func, b.Locs[i].Func, visited); err != nil {
+				return err
+			}
+			if err := d.typesEquivalent(a.Locs[i].LocProto, b.Locs[i].LocProto, visited); err != nil {
+				return err
+			}
 		}
 		return nil
 

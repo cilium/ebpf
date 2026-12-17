@@ -605,6 +605,51 @@ func (d *decoder) inflateType(id TypeID) (typ Type, err error) {
 				enum.Values = append(enum.Values, EnumValue{name, value})
 			}
 
+		case kindLocParam:
+			param := &LocParam{Size: header.Size()}
+			d.types[id] = param
+			typ = param
+
+			var bLocParam btfLocParam
+			bLocParam.Values = make([]uint32, header.Vlen())
+			_, err := unmarshalBtfLocParam(&bLocParam, pos, d.byteOrder)
+			if err != nil {
+				return nil, err
+			}
+
+			param.Flags = bLocParam.Flags
+			param.Values = bLocParam.Values
+
+		case kindLocProto:
+			proto := &LocProto{}
+			d.types[id] = proto
+			typ = proto
+
+			proto.Params = make([]Type, header.Vlen())
+			for i := range header.Vlen() {
+				fixup(TypeID(d.byteOrder.Uint32(pos)), &proto.Params[i])
+				pos = pos[4:]
+			}
+
+		case kindLocSec:
+			sec := &LocSec{name, nil}
+			d.types[id] = sec
+			typ = sec
+
+			sec.Locs = make([]Loc, header.Vlen())
+			var bLoc btfLoc
+			for i := range header.Vlen() {
+				n, err := unmarshalBtfLoc(&bLoc, pos, d.byteOrder)
+				if err != nil {
+					return nil, fmt.Errorf("can't unmarshal btfLoc %d, id: %d: %w", i, id, err)
+				}
+				pos = pos[n:]
+
+				fixup(bLoc.Func, &sec.Locs[i].Func)
+				fixup(bLoc.LocProto, &sec.Locs[i].LocProto)
+				sec.Locs[i].Offset = bLoc.Offset
+			}
+
 		default:
 			return nil, fmt.Errorf("type id %d: unknown kind: %v", id, header.Kind())
 		}

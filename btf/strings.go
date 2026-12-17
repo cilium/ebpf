@@ -41,7 +41,7 @@ func newStringTable(bytes []byte, base *stringTable) (*stringTable, error) {
 	// from the last entry offset of the base BTF.
 	firstStringOffset := uint32(0)
 	if base != nil {
-		firstStringOffset = uint32(len(base.bytes))
+		firstStringOffset = base.len()
 	}
 
 	if len(bytes) > 0 {
@@ -76,9 +76,18 @@ func (st *stringTable) LookupBytes(offset uint32) ([]byte, error) {
 	return st.lookupSlow(offset)
 }
 
+// len returns the size of the string table including all of its bases.
+func (st *stringTable) len() uint32 {
+	n := uint32(len(st.bytes))
+	if st.base != nil {
+		n += st.base.len()
+	}
+	return n
+}
+
 func (st *stringTable) lookupSlow(offset uint32) ([]byte, error) {
 	if st.base != nil {
-		n := uint32(len(st.base.bytes))
+		n := st.base.len()
 		if offset < n {
 			return st.base.lookupSlow(offset)
 		}

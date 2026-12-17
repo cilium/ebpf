@@ -57,11 +57,9 @@ func newDecoder(raw []byte, bo binary.ByteOrder, strings *stringTable, base *dec
 			return nil, fmt.Errorf("can't use %v base with %v split BTF", base.byteOrder, bo)
 		}
 
-		if base.firstTypeID != 0 {
-			return nil, fmt.Errorf("can't use split BTF as base")
-		}
-
-		firstTypeID = TypeID(base.len())
+		// base may itself be split BTF, in which case its IDs start after its
+		// own base's.
+		firstTypeID = base.firstTypeID + TypeID(base.len())
 	}
 
 	var header btfType

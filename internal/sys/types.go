@@ -88,6 +88,7 @@ const (
 	BPF_F_SEQ_NUMBER                           = 8
 	BPF_F_SKIP_FIELD_MASK                      = 255
 	BPF_F_STACK_BUILD_ID                       = 32
+	BPF_F_STREAM_NONBLOCK                      = 1
 	BPF_F_SYSCTL_BASE_NAME                     = 1
 	BPF_F_TIMER_ABS                            = 1
 	BPF_F_TIMER_CPU_PIN                        = 2
@@ -107,7 +108,7 @@ const (
 	BPF_LOCAL_STORAGE_GET_F_CREATE             = 1
 	BPF_MAX_LOOPS                              = 8388608
 	BPF_MAX_TIMED_LOOPS                        = 65535
-	BPF_MAX_TRAMP_LINKS                        = 38
+	BPF_MAX_TRAMP_LINKS                        = 36
 	BPF_NOEXIST                                = 1
 	BPF_RB_AVAIL_DATA                          = 0
 	BPF_RB_CONS_POS                            = 2
@@ -182,6 +183,12 @@ const (
 	BPF_TCP_LISTEN                             = 10
 	BPF_TCP_MAX_STATES                         = 14
 	BPF_TCP_NEW_SYN_RECV                       = 12
+	BPF_TCP_OPS_FLAG_ALL                       = 31
+	BPF_TCP_OPS_FLAG_PARSE_HDR_OPT_ALL         = 2
+	BPF_TCP_OPS_FLAG_PARSE_HDR_OPT_UNKNOWN     = 4
+	BPF_TCP_OPS_FLAG_RCVQ                      = 16
+	BPF_TCP_OPS_FLAG_RTT                       = 1
+	BPF_TCP_OPS_FLAG_WRITE_HDR_OPT             = 8
 	BPF_TCP_SYN_RECV                           = 3
 	BPF_TCP_SYN_SENT                           = 2
 	BPF_TCP_TIME_WAIT                          = 6
@@ -319,7 +326,8 @@ const (
 	BPF_TOKEN_CREATE                Cmd = 36
 	BPF_PROG_STREAM_READ_BY_FD      Cmd = 37
 	BPF_PROG_ASSOC_STRUCT_OPS       Cmd = 38
-	__MAX_BPF_CMD                   Cmd = 39
+	BPF_PROG_STREAM_OPEN            Cmd = 39
+	__MAX_BPF_CMD                   Cmd = 40
 	BPF_COMMON_ATTRS                Cmd = 65536
 )
 
@@ -1546,7 +1554,7 @@ type ProgQueryAttr struct {
 	AttachFlags       uint32
 	ProgIds           TypedPointer[ProgramID]
 	Count             uint32
-	_                 [4]byte
+	TypeId            uint32
 	ProgAttachFlags   TypedPointer[ProgramID]
 	LinkIds           TypedPointer[LinkID]
 	LinkAttachFlags   TypedPointer[LinkID]

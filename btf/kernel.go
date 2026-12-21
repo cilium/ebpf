@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 
 	"github.com/cilium/ebpf/internal"
@@ -249,7 +250,7 @@ func (c *Cache) Modules() ([]string, error) {
 	}
 
 	entries = slices.DeleteFunc(entries, func(s string) bool {
-		return s == "vmlinux"
+		return s == "vmlinux" || strings.HasSuffix(s, ".extra")
 	})
 
 	sort.Strings(entries)

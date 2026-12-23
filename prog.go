@@ -104,6 +104,12 @@ type ProgramOptions struct {
 	// pass BTF information for kernel modules when it's not present on
 	// KernelTypes.
 	ExtraRelocationTargets []*btf.Spec
+
+	// Cache amortises the cost of decoding kernel BTF across multiple Program
+	// or Collection loads. Callers loading more than one Program or Collection
+	// should allocate a Cache via [btf.NewCache] and share it across loads.
+	// If nil, a fresh cache is allocated per load and discarded.
+	Cache *btf.Cache
 }
 
 // ProgramSpec defines a Program.
@@ -284,7 +290,7 @@ func NewProgramWithOptions(spec *ProgramSpec, opts ProgramOptions) (*Program, er
 		return nil, errors.New("can't load a program from a nil spec")
 	}
 
-	prog, err := newProgramWithOptions(spec, opts, btf.NewCache())
+	prog, err := newProgramWithOptions(spec, opts)
 	if errors.Is(err, asm.ErrUnsatisfiedMapReference) {
 		return nil, fmt.Errorf("cannot load program without loading its whole collection: %w", err)
 	}
@@ -300,7 +306,7 @@ var (
 	kfuncBadCall = fmt.Appendf(nil, "invalid func unknown#%d\n", kfuncCallPoisonBase)
 )
 
-func newProgramWithOptions(spec *ProgramSpec, opts ProgramOptions, c *btf.Cache) (result *Program, _ error) {
+func newProgramWithOptions(spec *ProgramSpec, opts ProgramOptions) (result *Program, _ error) {
 	if len(spec.Instructions) == 0 {
 		return nil, errors.New("instructions cannot be empty")
 	}
@@ -311,6 +317,10 @@ func newProgramWithOptions(spec *ProgramSpec, opts ProgramOptions, c *btf.Cache)
 
 	if spec.ByteOrder != nil && spec.ByteOrder != internal.NativeEndian {
 		return nil, fmt.Errorf("can't load %s program on %s", spec.ByteOrder, internal.NativeEndian)
+	}
+
+	if opts.Cache == nil {
+		opts.Cache = btf.NewCache()
 	}
 
 	// Kernels before 5.0 (6c4fc209fcf9 "bpf: remove useless version check for prog load")
@@ -345,7 +355,7 @@ func newProgramWithOptions(spec *ProgramSpec, opts ProgramOptions, c *btf.Cache)
 	copy(insns, spec.Instructions)
 
 	var b btf.Builder
-	if err := applyRelocations(insns, spec.ByteOrder, &b, c, opts.KernelTypes, opts.ExtraRelocationTargets); err != nil {
+	if err := applyRelocations(insns, spec.ByteOrder, &b, opts.Cache, opts.KernelTypes, opts.ExtraRelocationTargets); err != nil {
 		return nil, fmt.Errorf("apply CO-RE relocations: %w", err)
 	}
 
@@ -396,7 +406,7 @@ func newProgramWithOptions(spec *ProgramSpec, opts ProgramOptions, c *btf.Cache)
 	}
 	defer kconfig.Close()
 
-	ksymHandles, err := resolveKsymReferences(insns, c)
+	ksymHandles, err := resolveKsymReferences(insns, opts.Cache)
 	if err != nil {
 		return nil, fmt.Errorf("resolve .ksyms: %w", err)
 	}
@@ -408,7 +418,7 @@ func newProgramWithOptions(spec *ProgramSpec, opts ProgramOptions, c *btf.Cache)
 		return nil, err
 	}
 
-	handles, err := fixupKfuncs(insns, c)
+	handles, err := fixupKfuncs(insns, opts.Cache)
 	if err != nil {
 		return nil, fmt.Errorf("fixing up kfuncs: %w", err)
 	}
@@ -449,7 +459,7 @@ func newProgramWithOptions(spec *ProgramSpec, opts ProgramOptions, c *btf.Cache)
 			}
 		}
 
-		module, targetID, err := findProgramTargetInKernel(attachTo, spec.Type, spec.AttachType, c)
+		module, targetID, err := findProgramTargetInKernel(attachTo, spec.Type, spec.AttachType, opts.Cache)
 		if err != nil && !errors.Is(err, errUnrecognizedAttachType) {
 			// We ignore errUnrecognizedAttachType since AttachTo may be non-empty
 			// for programs that don't attach anywhere.
@@ -460,7 +470,7 @@ func newProgramWithOptions(spec *ProgramSpec, opts ProgramOptions, c *btf.Cache)
 			var s *btf.Spec
 
 			target := btf.Type((*btf.Struct)(nil))
-			s, module, err = findTargetInKernel(attachTo, &target, c)
+			s, module, err = findTargetInKernel(attachTo, &target, opts.Cache)
 			if err != nil {
 				return nil, fmt.Errorf("lookup struct_ops kern type %q: %w", attachTo, err)
 			}

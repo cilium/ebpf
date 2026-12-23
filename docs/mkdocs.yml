@@ -63,6 +63,8 @@ nav:
     - 'Windows support': guides/windows-support.md
   - 'Concepts':
     - 'Loading eBPF Programs': concepts/loader.md
+    - 'Attaching Programs': concepts/attaching.md
+    - 'Maps': concepts/maps.md
     - 'Verifier Errors': concepts/verifier-errors.md
     - 'BPF Type Format (BTF)': btf.md
     - 'Global Variables': concepts/global-variables.md

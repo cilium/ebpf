@@ -9,7 +9,7 @@
 *[VariableSpec]: Accessor for a global variable declared in an eBPF program.
 *[Collection]: Bundle of Maps and Programs that were loaded into the kernel. Direct result of instantiating (loading into the kernel) a CollectionSpec.
 *[Variable]: Accessor for a global variable declared in an eBPF program, used after loading.
-*[bpffs]: Birtual filesystem for 'pinning' references to eBPF resources in an familiar file hierarchy. Usually mounted at /sys/fs/bpf, but many individual instances can be mounted.
+*[bpffs]: Virtual filesystem for 'pinning' references to eBPF resources in a familiar file hierarchy. Usually mounted at /sys/fs/bpf, but many individual instances can be mounted.
 *[helper]: A piece of logic provided by the kernel. Read a map value, redirect a packet, etc.
 *[kfunc]: An extensible evolution of the BPF helper mechanism. Can be dynamically provided by kernel modules. Not specified in UAPI.
 *[XDP]: eXpress Data Path, a high-performance eBPF-powered data path. Only has a receive hook.

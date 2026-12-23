@@ -2,9 +2,14 @@ package btf
 
 import (
 	"errors"
+	"fmt"
+	"io"
 	"math"
+	"os"
+	"runtime"
 
 	"github.com/cilium/ebpf/internal"
+	"github.com/cilium/ebpf/internal/linux"
 	"github.com/cilium/ebpf/internal/sys"
 	"github.com/cilium/ebpf/internal/unix"
 )
@@ -133,6 +138,47 @@ var haveEnum64 = internal.NewFeatureTest("ENUM64", func() error {
 	}
 	return err
 }, "6.0")
+
+// HaveSyscallWrapper probes vmlinux BTF to check if the kernel was built with
+// platform-prefixed syscall symbols, e.g. __x64_sys_bpf.
+func HaveSyscallWrapper() error {
+	return haveSyscallWrapper()
+}
+
+var haveSyscallWrapper = internal.NewFeatureTest("syscall wrapper", func() error {
+	prefix := linux.PlatformPrefix()
+	if prefix == "" {
+		return fmt.Errorf("unable to find the platform prefix for (%s)", runtime.GOARCH)
+	}
+
+	f, err := os.Open("/sys/kernel/btf/vmlinux")
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+
+	buf := make([]byte, btfHeaderLen)
+	if _, err := io.ReadFull(f, buf); err != nil {
+		return fmt.Errorf("read vmlinux BTF header: %w", err)
+	}
+
+	h, _, err := parseBTFHeader(buf)
+	if err != nil {
+		return fmt.Errorf("parse vmlinux BTF header: %w", err)
+	}
+
+	start := int64(h.HdrLen) + int64(h.StringOff)
+	r := internal.NewBufferedSectionReader(f, start, int64(h.StringLen))
+	found, err := stringTableContains(r, prefix+"sys_bpf")
+	if err != nil {
+		return fmt.Errorf("read vmlinux BTF string table: %w", err)
+	}
+	if !found {
+		return internal.ErrNotSupported
+	}
+
+	return nil
+}, "4.17")
 
 func probeBTF(typ Type) error {
 	b, err := NewBuilder([]Type{typ}, nil)

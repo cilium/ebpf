@@ -1,9 +1,13 @@
 package btf
 
 import (
+	"bufio"
 	"bytes"
+	"errors"
+	"io"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/go-quicktest/qt"
 )
@@ -70,6 +74,57 @@ func TestEmptyStringTable(t *testing.T) {
 	qt.Assert(t, qt.Equals(str, ""), qt.Commentf("Empty string lookup returned %q", str))
 	_, err = empty.Lookup(1)
 	qt.Assert(t, qt.IsNotNil(err))
+}
+
+func TestStringTableContains(t *testing.T) {
+	const table = "\x00one\x00two\x00"
+
+	for str, want := range map[string]bool{
+		"one":   true,
+		"two":   true,
+		"wo":    false,
+		"tw":    false,
+		"three": false,
+	} {
+		got, err := stringTableContains(bufio.NewReader(strings.NewReader(table)), str)
+		qt.Assert(t, qt.IsNil(err))
+		qt.Assert(t, qt.Equals(got, want), qt.Commentf("string %q", str))
+	}
+
+	_, err := stringTableContains(bufio.NewReader(strings.NewReader("\x00one")), "one")
+	qt.Assert(t, qt.IsNotNil(err))
+
+	// Ensure the whole input isn't slurped into memory.
+	r := io.MultiReader(
+		strings.NewReader(table),
+		iotest.ErrReader(errors.New("read past match")),
+	)
+
+	found, err := stringTableContains(bufio.NewReader(r), "two")
+	qt.Assert(t, qt.IsNil(err))
+	qt.Assert(t, qt.IsTrue(found))
+}
+
+func TestStringTableContainsAllocations(t *testing.T) {
+	table := "\x00" + strings.Repeat("one\x00", 1000) + "two\x00"
+
+	sr := strings.NewReader(table)
+	// Small buffer to force bufio.Reader to refill it during scanning, as it
+	// would on a real vmlinux.
+	br := bufio.NewReaderSize(sr, 128)
+
+	allocs := testing.AllocsPerRun(1, func() {
+		sr.Reset(table)
+
+		found, err := stringTableContains(br, "two")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !found {
+			t.Fatal("Last string in table not found")
+		}
+	})
+	qt.Assert(t, qt.Equals(allocs, 0))
 }
 
 func TestStringTableBuilder(t *testing.T) {

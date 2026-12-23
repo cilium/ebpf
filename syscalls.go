@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/cilium/ebpf/asm"
+	"github.com/cilium/ebpf/btf"
 	"github.com/cilium/ebpf/internal"
 	"github.com/cilium/ebpf/internal/linux"
 	"github.com/cilium/ebpf/internal/platform"
@@ -313,6 +314,11 @@ var haveSyscallWrapper = internal.NewFeatureTest("syscall wrapper", func() error
 	prefix := linux.PlatformPrefix()
 	if prefix == "" {
 		return fmt.Errorf("unable to find the platform prefix for (%s)", runtime.GOARCH)
+	}
+
+	// Only a positive result is conclusive, BTF may be absent or lack the symbol.
+	if btf.HaveSyscallWrapper() == nil {
+		return nil
 	}
 
 	args := tracefs.ProbeArgs{

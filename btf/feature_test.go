@@ -1,6 +1,7 @@
 package btf
 
 import (
+	"os"
 	"testing"
 
 	"github.com/cilium/ebpf/internal/testutils"
@@ -32,4 +33,12 @@ func TestHaveTypeTags(t *testing.T) {
 
 func TestHaveEnum64(t *testing.T) {
 	testutils.CheckFeatureTest(t, haveEnum64)
+}
+
+func TestHaveSyscallWrapper(t *testing.T) {
+	if _, err := os.Stat("/sys/kernel/btf/vmlinux"); os.IsNotExist(err) {
+		t.Skip("/sys/kernel/btf/vmlinux not present")
+	}
+
+	testutils.CheckFeatureTest(t, HaveSyscallWrapper)
 }

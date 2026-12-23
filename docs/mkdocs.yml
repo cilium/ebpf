@@ -65,9 +65,12 @@ nav:
     - 'Loading eBPF Programs': concepts/loader.md
     - 'Attaching Programs': concepts/attaching.md
     - 'Maps': concepts/maps.md
+    - 'Testing Programs': concepts/testing.md
+    - 'bpf2go': concepts/bpf2go.md
     - 'Verifier Errors': concepts/verifier-errors.md
     - 'BPF Type Format (BTF)': btf.md
     - 'Global Variables': concepts/global-variables.md
+    - 'Kfuncs': concepts/kfuncs.md
     - 'Resource Limits': concepts/rlimit.md
     - 'Section Naming': concepts/section-naming.md
     - 'Feature Detection': concepts/features.md

@@ -1,6 +1,7 @@
 package btf
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
 	"fmt"
@@ -125,6 +126,29 @@ func (cst *stringTable) LookupCached(offset uint32) (string, error) {
 	}
 	cst.cache[offset] = str
 	return str, nil
+}
+
+// stringTableContains scans an encoded string table for str without reading the
+// whole table into memory. Strings must fit into r's buffer.
+func stringTableContains(r *bufio.Reader, str string) (bool, error) {
+	for {
+		s, err := r.ReadSlice(0)
+		if errors.Is(err, io.EOF) {
+			if len(s) > 0 {
+				return false, errors.New("string table isn't null terminated")
+			}
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+
+		// ReadSlice includes the null terminator.
+		s = s[:len(s)-1]
+		if string(s) == str {
+			return true, nil
+		}
+	}
 }
 
 // stringTableBuilder builds BTF string tables.

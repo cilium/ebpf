@@ -823,6 +823,41 @@ func TestProgramKernelTypes(t *testing.T) {
 	qt.Assert(t, qt.IsNil(err))
 }
 
+func TestProgramSharedCache(t *testing.T) {
+	if _, err := os.Stat("/sys/kernel/btf/vmlinux"); os.IsNotExist(err) {
+		t.Skip("/sys/kernel/btf/vmlinux not present")
+	}
+
+	spec := &ProgramSpec{
+		Type:       Tracing,
+		AttachType: AttachTraceIter,
+		AttachTo:   "bpf_map",
+		Instructions: asm.Instructions{
+			asm.Mov.Imm(asm.R0, 0),
+			asm.Return(),
+		},
+		License: "MIT",
+	}
+
+	load := func(opts ProgramOptions) {
+		p, err := NewProgramWithOptions(spec, opts)
+		testutils.SkipIfNotSupported(t, err)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Close()
+	}
+
+	cache := btf.NewCache()
+	cached := testing.AllocsPerRun(1, func() {
+		load(ProgramOptions{Cache: cache})
+	})
+	uncached := testing.AllocsPerRun(1, func() {
+		load(ProgramOptions{})
+	})
+	qt.Assert(t, qt.IsTrue(cached < uncached))
+}
+
 func TestProgramBindMap(t *testing.T) {
 	testutils.SkipOnOldKernel(t, "5.10", "BPF_PROG_BIND_MAP")
 

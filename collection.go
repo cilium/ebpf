@@ -36,12 +36,6 @@ type CollectionOptions struct {
 	// The given Maps are Clone()d before being used in the Collection, so the
 	// caller can Close() them freely when they are no longer needed.
 	MapReplacements map[string]*Map
-
-	// Cache amortises the cost of decoding kernel BTF across multiple
-	// Collection loads. Callers loading more than one Collection should
-	// allocate a Cache via [btf.NewCache] and share it across loads.
-	// If nil, a fresh cache is allocated per load and discarded.
-	Cache *btf.Cache
 }
 
 // CollectionSpec describes a collection.
@@ -324,20 +318,23 @@ func NewCollectionWithOptions(spec *CollectionSpec, opts CollectionOptions) (*Co
 
 type collectionLoader struct {
 	coll     *CollectionSpec
-	opts     *CollectionOptions
+	opts     CollectionOptions
 	maps     map[string]*Map
 	programs map[string]*Program
 	vars     map[string]*Variable
-	types    *btf.Cache
 }
 
 func newCollectionLoader(coll *CollectionSpec, opts *CollectionOptions) (*collectionLoader, error) {
-	if opts == nil {
-		opts = &CollectionOptions{}
+	var co CollectionOptions
+	if opts != nil {
+		co = *opts
+	}
+	if co.Programs.Cache == nil {
+		co.Programs.Cache = btf.NewCache()
 	}
 
 	// Check for existing MapSpecs in the CollectionSpec for all provided replacement maps.
-	for name := range opts.MapReplacements {
+	for name := range co.MapReplacements {
 		if _, ok := coll.Maps[name]; !ok {
 			return nil, fmt.Errorf("replacement map %s not found in CollectionSpec", name)
 		}
@@ -347,18 +344,12 @@ func newCollectionLoader(coll *CollectionSpec, opts *CollectionOptions) (*collec
 		return nil, fmt.Errorf("populating kallsyms caches: %w", err)
 	}
 
-	cache := opts.Cache
-	if cache == nil {
-		cache = btf.NewCache()
-	}
-
 	return &collectionLoader{
 		coll,
-		opts,
+		co,
 		make(map[string]*Map),
 		make(map[string]*Program),
 		make(map[string]*Variable),
-		cache,
 	}, nil
 }
 
@@ -437,7 +428,7 @@ func (cl *collectionLoader) loadMap(mapName string) (*Map, error) {
 		return nil, fmt.Errorf("assembling contents of map %s: %w", mapName, err)
 	}
 
-	m, err := newMapWithOptions(mapSpec, cl.opts.Maps, cl.types)
+	m, err := newMapWithOptions(mapSpec, cl.opts.Maps, cl.opts.Programs.Cache)
 	if err != nil {
 		return nil, fmt.Errorf("map %s: %w", mapName, err)
 	}
@@ -500,7 +491,7 @@ func (cl *collectionLoader) loadProgram(progName string) (*Program, error) {
 		}
 	}
 
-	prog, err := newProgramWithOptions(progSpec, cl.opts.Programs, cl.types)
+	prog, err := newProgramWithOptions(progSpec, cl.opts.Programs)
 	if err != nil {
 		return nil, fmt.Errorf("program %s: %w", progName, err)
 	}
@@ -634,7 +625,7 @@ func (cl *collectionLoader) populateStructOps(m *Map, mapSpec *MapSpec) error {
 		return fmt.Errorf("user data too short: have %d, need at least %d", len(userData), userType.Size)
 	}
 
-	vType, _, module, err := structOpsFindTarget(userType, cl.types)
+	vType, _, module, err := structOpsFindTarget(userType, cl.opts.Programs.Cache)
 	if err != nil {
 		return fmt.Errorf("struct_ops value type %q: %w", userType.Name, err)
 	}

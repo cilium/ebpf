@@ -150,8 +150,8 @@ type Cache struct {
 
 // NewCache returns an empty Cache.
 //
-// Pass it to [CollectionOptions] to share kernel BTF across multiple
-// Collection loads.
+// Pass it to [ebpf.ProgramOptions] to share kernel BTF across multiple
+// Program or Collection loads.
 func NewCache() *Cache {
 	return &Cache{}
 }

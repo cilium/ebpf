@@ -89,63 +89,62 @@ type btfLayout struct {
 	Len uint32
 }
 
-// parseBTFHeader parses the header of the .BTF section.
-func parseBTFHeader(buf []byte) (*btfHeader, *btfLayout, binary.ByteOrder, error) {
+// parseBTFHeader parses the static part of the .BTF section's header, which is
+// btfHeaderLen bytes long. Use [parseBTFLayout] for the remainder.
+func parseBTFHeader(buf []byte) (*btfHeader, binary.ByteOrder, error) {
 	var header btfHeader
 	var bo binary.ByteOrder
 	for _, order := range []binary.ByteOrder{binary.LittleEndian, binary.BigEndian} {
-		n, err := binary.Decode(buf, order, &header)
-		if err != nil {
-			return nil, nil, nil, fmt.Errorf("read header: %v", err)
+		if _, err := binary.Decode(buf, order, &header); err != nil {
+			return nil, nil, fmt.Errorf("read header: %v", err)
 		}
 
 		if header.Magic != btfMagic {
 			continue
 		}
 
-		buf = buf[n:]
 		bo = order
 		break
 	}
 
 	if bo == nil {
-		return nil, nil, nil, fmt.Errorf("no valid BTF header")
+		return nil, nil, fmt.Errorf("no valid BTF header")
 	}
 
 	if header.Version != 1 {
-		return nil, nil, nil, fmt.Errorf("unexpected version %v", header.Version)
+		return nil, nil, fmt.Errorf("unexpected version %v", header.Version)
 	}
 
 	if header.Flags != 0 {
-		return nil, nil, nil, fmt.Errorf("unsupported flags %v", header.Flags)
+		return nil, nil, fmt.Errorf("unsupported flags %v", header.Flags)
 	}
 
-	remainder := int64(header.HdrLen) - int64(binary.Size(&header))
-	if remainder < 0 {
-		return nil, nil, nil, errors.New("header length shorter than minimum BTF header size")
+	if int64(header.HdrLen) < int64(btfHeaderLen) {
+		return nil, nil, errors.New("header length shorter than minimum BTF header size")
 	}
 
-	if len(buf) < int(remainder) {
-		return nil, nil, nil, errors.New("header length exceeds available data")
-	}
+	return &header, bo, nil
+}
 
+// parseBTFLayout parses the optional part of the .BTF section's header, between
+// btfHeaderLen and HdrLen. Returns an empty layout if there is none.
+func parseBTFLayout(buf []byte, bo binary.ByteOrder) (*btfLayout, error) {
 	var layout btfLayout
-	if remainder >= int64(binary.Size(&btfLayout{})) {
+	if len(buf) >= binary.Size(&layout) {
 		n, err := binary.Decode(buf, bo, &layout)
 		if err != nil {
-			return nil, nil, nil, fmt.Errorf("read layout offset and length: %v", err)
+			return nil, fmt.Errorf("read layout offset and length: %v", err)
 		}
 		buf = buf[n:]
-		remainder -= int64(n)
 	}
 
-	for _, b := range buf[:remainder] {
+	for _, b := range buf {
 		if b != 0 {
-			return nil, nil, nil, errors.New("header contains non-zero trailer")
+			return nil, errors.New("header contains non-zero trailer")
 		}
 	}
 
-	return &header, &layout, bo, nil
+	return &layout, nil
 }
 
 // btfType is equivalent to struct btf_type in Documentation/bpf/btf.rst.

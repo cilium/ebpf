@@ -486,7 +486,16 @@ func (m *Map) Memory() (*Memory, error) {
 		return nil, err
 	}
 
-	mm, err := newMemory(m.FD(), size)
+	var addr uint64
+	if m.typ == Arena {
+		info, err := m.Info()
+		if err != nil {
+			return nil, fmt.Errorf("get arena info: %w", err)
+		}
+		addr, _ = info.MapExtra()
+	}
+
+	mm, err := newMemory(m.FD(), size, addr)
 	if err != nil {
 		return nil, fmt.Errorf("creating new Memory: %w", err)
 	}

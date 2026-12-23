@@ -18,7 +18,7 @@ effect.
 
 After loading, grab the `Map` from {{ godoc('Collection.Maps') }} or let {{
 godoc('CollectionSpec.LoadAndAssign') }} inject it into a struct (see [Loading
-Objects](loader.md)).
+Objects](../workflow/loader.md)).
 
 You can also create standalone Maps directly from Go without an ELF using {{
 godoc('NewMap') }} or {{ godoc('NewMapWithOptions') }}:

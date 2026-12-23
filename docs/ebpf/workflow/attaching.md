@@ -47,7 +47,7 @@ operations return an error wrapping {{ godoc('link/ErrNotSupported') }}.
     Closing a Program's file descriptor doesn't detach it, and pinning a
     Program doesn't keep its Link alive. Pin the Link itself if you want the
     attachment to outlive your process. See [Object
-    Lifecycle](object-lifecycle.md) for details on GC, pins and legacy links.
+    Lifecycle](../concepts/object-lifecycle.md) for details on GC, pins and legacy links.
 
 ### Defunct Links
 
@@ -69,7 +69,7 @@ unpinning and closing them, then attach a fresh Link if needed.
 ## Load-Time vs. Link-Time Targets
 
 A Program's type and attach type are usually derived from its ELF [section
-name](section-naming.md), but putting a target in `SEC(...)` doesn't attach the
+name](../concepts/section-naming.md), but putting a target in `SEC(...)` doesn't attach the
 Program for you. Whether a target is set when loading or when attaching comes
 down to what the verifier needs: hooks with a fixed context (like XDP, cgroups
 or kprobes) can be verified without knowing the target up front, whereas

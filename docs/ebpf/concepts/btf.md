@@ -33,7 +33,7 @@ BTF enhances many eBPF features, and is even required by some features:
 
 If you are building portable eBPF applications, BTF is a prerequisite for
 CO-RE-based workflows and several BTF-aware program types. See [Portable
-eBPF](guides/portable-ebpf.md) for background on cross-kernel compatibility.
+eBPF](../guides/portable-ebpf.md) for background on cross-kernel compatibility.
 
 
 !!! note ""

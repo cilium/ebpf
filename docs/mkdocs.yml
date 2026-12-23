@@ -61,13 +61,17 @@ nav:
     - 'Getting Started': guides/getting-started.md
     - 'Portable eBPF': guides/portable-ebpf.md
     - 'Windows support': guides/windows-support.md
+  - 'Workflow':
+    - 'Building with bpf2go': workflow/bpf2go.md
+    - 'Loading Programs': workflow/loader.md
+    - 'Attaching Programs': workflow/attaching.md
+    - 'Testing Programs': workflow/testing.md
   - 'Concepts':
-    - 'Loading eBPF Programs': concepts/loader.md
-    - 'Attaching Programs': concepts/attaching.md
     - 'Maps': concepts/maps.md
-    - 'Verifier Errors': concepts/verifier-errors.md
-    - 'BPF Type Format (BTF)': btf.md
     - 'Global Variables': concepts/global-variables.md
+    - 'Verifier Errors': concepts/verifier-errors.md
+    - 'BPF Type Format (BTF)': concepts/btf.md
+    - 'Kfuncs': concepts/kfuncs.md
     - 'Resource Limits': concepts/rlimit.md
     - 'Section Naming': concepts/section-naming.md
     - 'Feature Detection': concepts/features.md

@@ -1,4 +1,4 @@
-# Loading Objects
+# Loading Programs
 
 {{ proj }} ships an eBPF object (ELF) loader that aims to be compatible with the
 upstream libbpf and iproute2 (`tc`/`ip`) projects. An ELF is typically obtained
@@ -42,8 +42,8 @@ the tabs to explore the Go and C counterparts below.
     {{ c_example('DocMyMapProgram', title='Declare a minimal map and a program') | indent(4) }}
 
     !!! tip ""
-        See [Section Naming](section-naming.md) to learn about the use of the
-        `SEC()` macro in the example above.
+        See [Section Naming](../concepts/section-naming.md) to learn about the
+        use of the `SEC()` macro in the example above.
 
 ## {{ godoc('NewCollection') }}
 
@@ -56,9 +56,9 @@ using {{ godoc('NewCollection') }}, resulting in a {{ godoc('Collection') }}.
     {{ godoc('Collection.Close') }} closes all Maps and Programs in the
     Collection. Interacting with any resources after `Close()` will return an
     error, since their underlying file descriptors will be closed. See [Object
-    Lifecycle](object-lifecycle.md) to gain a better understanding of how {{
-    proj }} manages its resources and for best practices handling Maps and
-    Programs.
+    Lifecycle](../concepts/object-lifecycle.md) to gain a better understanding
+    of how {{ proj }} manages its resources and for best practices handling Maps
+    and Programs.
 
 ## {{ godoc('CollectionSpec.LoadAndAssign', short=True) }}
 
@@ -108,4 +108,4 @@ was built without BTF.
     does not rely on DWARF information.
 
 For a broader overview of BTF, including kernel BTF and where it matters across
-{{ proj }}, see [BPF Type Format (BTF)](../btf.md).
+{{ proj }}, see [BPF Type Format (BTF)](../concepts/btf.md).

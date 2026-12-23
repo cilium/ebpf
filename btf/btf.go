@@ -215,13 +215,16 @@ func loadRawSpec(btf []byte, base *Spec) (*Spec, error) {
 		baseStrings = base.d.strings
 	}
 
-	header, _, bo, err := parseBTFHeader(btf)
+	header, bo, err := parseBTFHeader(btf)
 	if err != nil {
 		return nil, fmt.Errorf("parsing .BTF header: %v", err)
 	}
 
 	if header.HdrLen > uint32(len(btf)) {
 		return nil, fmt.Errorf("BTF header length is out of bounds")
+	}
+	if _, err := parseBTFLayout(btf[btfHeaderLen:header.HdrLen], bo); err != nil {
+		return nil, fmt.Errorf("parsing .BTF layout: %v", err)
 	}
 	btf = btf[header.HdrLen:]
 

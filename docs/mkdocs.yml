@@ -69,6 +69,7 @@ nav:
   - 'Concepts':
     - 'Maps': concepts/maps.md
     - 'Global Variables': concepts/global-variables.md
+    - 'Pinning': concepts/pinning.md
     - 'Verifier Errors': concepts/verifier-errors.md
     - 'BPF Type Format (BTF)': concepts/btf.md
     - 'Kfuncs': concepts/kfuncs.md

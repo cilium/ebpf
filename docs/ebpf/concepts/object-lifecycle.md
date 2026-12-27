@@ -49,7 +49,8 @@ godoc('link/Link.Unpin') }} if the object was previously pinned.
 
 A common use case for pinning is sharing eBPF objects between processes. For
 example, one could create a Map from Go, pin it, and inspect it using `bpftool
-map dump pinned /sys/fs/bpf/my_map`.
+map dump pinned /sys/fs/bpf/my_map`. See [Pinning](pinning.md) for loading
+unknown pins and walking bpffs with package `pin`.
 
 ### Attaching
 

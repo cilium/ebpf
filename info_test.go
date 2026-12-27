@@ -68,6 +68,11 @@ func TestMapInfo(t *testing.T) {
 	qt.Assert(t, qt.IsNil(err))
 
 	validateMapInfo(t, info, hashMapSpec)
+
+	_, ok := info.BTFKeyTypeID()
+	qt.Assert(t, qt.IsFalse(ok))
+	_, ok = info.BTFValueTypeID()
+	qt.Assert(t, qt.IsFalse(ok))
 }
 
 func TestMapInfoFromProc(t *testing.T) {

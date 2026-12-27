@@ -1693,13 +1693,14 @@ func TestMapPinning(t *testing.T) {
 }
 
 func TestMapHandle(t *testing.T) {
-	kv := &btf.Int{Size: 4}
+	key := &btf.Int{Name: "key", Size: 4}
+	val := &btf.Int{Name: "val", Size: 8}
 	m := mustNewMap(t, &MapSpec{
 		Type:       Hash,
-		KeySize:    kv.Size,
-		ValueSize:  kv.Size,
-		Key:        kv,
-		Value:      kv,
+		KeySize:    key.Size,
+		ValueSize:  val.Size,
+		Key:        key,
+		Value:      val,
 		MaxEntries: 1,
 	}, nil)
 
@@ -1709,12 +1710,24 @@ func TestMapHandle(t *testing.T) {
 	qt.Assert(t, qt.IsNotNil(h))
 	defer h.Close()
 
+	info, err := m.Info()
+	qt.Assert(t, qt.IsNil(err))
+
+	keyID, ok := info.BTFKeyTypeID()
+	qt.Assert(t, qt.IsTrue(ok))
+	valID, ok := info.BTFValueTypeID()
+	qt.Assert(t, qt.IsTrue(ok))
+
 	spec, err := h.Spec(nil)
 	qt.Assert(t, qt.IsNil(err))
 
-	typ, err := spec.TypeByID(1)
+	typ, err := spec.TypeByID(keyID)
 	qt.Assert(t, qt.IsNil(err))
-	qt.Assert(t, qt.ContentEquals(typ, btf.Type(kv)))
+	qt.Assert(t, qt.ContentEquals(typ, btf.Type(key)))
+
+	typ, err = spec.TypeByID(valID)
+	qt.Assert(t, qt.IsNil(err))
+	qt.Assert(t, qt.ContentEquals(typ, btf.Type(val)))
 }
 
 func TestPerfEventArrayCompatible(t *testing.T) {

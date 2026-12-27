@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"runtime"
+	"unsafe"
 
 	"github.com/cilium/ebpf/internal/unix"
 )
@@ -42,7 +43,7 @@ type Memory struct {
 	cleanup runtime.Cleanup
 }
 
-func newMemory(fd, size int) (*Memory, error) {
+func newMemory(fd, size int, addr uint64) (*Memory, error) {
 	// Typically, maps created with BPF_F_RDONLY_PROG remain writable from user
 	// space until frozen. As a security precaution, the kernel doesn't allow
 	// mapping bpf map memory as read-write into user space if the bpf map was
@@ -51,14 +52,14 @@ func newMemory(fd, size int) (*Memory, error) {
 	// The user would be able to write to the map after freezing (since the kernel
 	// can't change the protection mode of an already-mapped page), while the
 	// verifier assumes the contents to be immutable.
-	b, err := unix.Mmap(fd, 0, size, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED)
+	b, err := mmap(fd, size, addr, unix.PROT_READ|unix.PROT_WRITE)
 
 	// If the map is frozen when an rw mapping is requested, expect EPERM. If the
 	// map was created with BPF_F_RDONLY_PROG, expect EACCES.
 	var ro bool
 	if errors.Is(err, unix.EPERM) || errors.Is(err, unix.EACCES) {
 		ro = true
-		b, err = unix.Mmap(fd, 0, size, unix.PROT_READ, unix.MAP_SHARED)
+		b, err = mmap(fd, size, addr, unix.PROT_READ)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("setting up memory-mapped region: %w", err)
@@ -70,9 +71,28 @@ func newMemory(fd, size int) (*Memory, error) {
 	return mm, nil
 }
 
+// mmap maps the memory of bpf map.
+// For arenas with map_extra kernel only allows mmap at that exact address and
+// returns EINVAL for any other one so mmap will pass addr as hint.
+func mmap(fd, size int, addr uint64, prot int) ([]byte, error) {
+	hint := *(*unsafe.Pointer)(unsafe.Pointer(&addr))
+
+	p, err := unix.MmapPtr(fd, 0, hint, uintptr(size), prot, unix.MAP_SHARED)
+	if err != nil {
+		return nil, err
+	}
+
+	if addr != 0 && uintptr(p) != uintptr(addr) {
+		_ = unix.MunmapPtr(p, uintptr(size))
+		return nil, fmt.Errorf("mapped at %#x instead of %#x", uintptr(p), addr)
+	}
+
+	return unsafe.Slice((*byte)(p), size), nil
+}
+
 func memoryCleanupFunc() func([]byte) {
 	return func(b []byte) {
-		if err := unix.Munmap(b); err != nil {
+		if err := unix.MunmapPtr(unsafe.Pointer(&b[0]), uintptr(len(b))); err != nil {
 			panic(fmt.Errorf("unmapping memory: %w", err))
 		}
 	}

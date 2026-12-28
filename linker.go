@@ -21,6 +21,13 @@ type FDCloser interface {
 	Close() error
 }
 
+// borrowedFD is an FDCloser for a file descriptor owned by someone else, Close is a no-op.
+type borrowedFD struct {
+	asm.FDer
+}
+
+func (borrowedFD) Close() error { return nil }
+
 // handles stores handle objects to avoid gc cleanup
 type handles []FDCloser
 

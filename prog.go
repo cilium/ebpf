@@ -1448,10 +1448,8 @@ func constructFDArray(insns asm.Instructions) (handles, error) {
 		if fdEr == nil {
 			return nil, fmt.Errorf("map not found for instruction: %v", ins)
 		}
-		m, ok := fdEr.(FDCloser)
-		if !ok {
-			return nil, fmt.Errorf("map not found for instruction: %v", ins)
-		}
+		// The maps are owned by the caller, and must not be closed together with the other handles.
+		m := borrowedFD{fdEr}
 
 		if ins.Src == asm.PseudoMapIdx || ins.Src == asm.PseudoMapIdxValue {
 			mapIdx := int(ins.Constant & math.MaxUint32)

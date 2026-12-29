@@ -266,6 +266,10 @@ func (b *Builder) Marshal(buf []byte, opts *MarshalOptions) ([]byte, error) {
 	return buf, nil
 }
 
+func (b *Builder) AddString(str string) (uint32, error) {
+	return b.addString(str)
+}
+
 // addString adds a string to the resulting BTF.
 //
 // Adding the same string multiple times will return the same result.

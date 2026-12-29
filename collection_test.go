@@ -837,6 +837,21 @@ func TestStructOpsMapSpecSimpleLoadAndAssign(t *testing.T) {
 	}
 }
 
+// Programs referenced by a struct_ops map must be loaded even if the caller only
+// asks for the map.
+func TestStructOpsLoadAndAssignMapOnly(t *testing.T) {
+	requireTestmodOps(t)
+
+	spec, err := LoadCollectionSpec(testutils.NativeFile(t, "testdata/struct_ops-%s.elf"))
+	qt.Assert(t, qt.IsNil(err))
+
+	var objs struct {
+		Ops *Map `ebpf:"testmod_ops"`
+	}
+	mustLoadAndAssign(t, spec, &objs, nil)
+	defer objs.Ops.Close()
+}
+
 func TestLinkedELF(t *testing.T) {
 	spec, err := LoadCollectionSpec("testdata/linked-el.elf")
 	qt.Assert(t, qt.IsNil(err))

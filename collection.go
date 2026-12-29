@@ -670,9 +670,10 @@ func (cl *collectionLoader) populateStructOps(m *Map, mapSpec *MapSpec) error {
 			psKey := kType.Name + ":" + m.Name
 			for k, ps := range cl.coll.Programs {
 				if ps.AttachTo == psKey {
-					p, ok := cl.programs[k]
-					if !ok || p == nil {
-						return nil
+					// loadProgram is idempotent and could return an existing Program.
+					p, err := cl.loadProgram(k)
+					if err != nil {
+						return fmt.Errorf("loading program %s, for member %s: %w", k, psKey, err)
 					}
 					if err := structOpsPopulateValue(km, kernVData[kTypeOff:], p); err != nil {
 						return err

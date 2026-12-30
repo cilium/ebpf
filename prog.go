@@ -440,7 +440,7 @@ func newProgramWithOptions(spec *ProgramSpec, opts ProgramOptions) (result *Prog
 	}
 	defer handles.Close()
 
-	err = fixupKfuncs(insns, opts.Cache, handles)
+	err = fixupKfuncs(insns, opts.Cache, &handles)
 	if err != nil {
 		return nil, fmt.Errorf("fixing up kfuncs: %w", err)
 	}
@@ -448,6 +448,7 @@ func newProgramWithOptions(spec *ProgramSpec, opts ProgramOptions) (result *Prog
 	if len(handles) > 0 {
 		fdArray := handles.fdArray()
 		attr.FdArray = sys.SlicePointer(fdArray)
+		attr.FdArrayCnt = uint32(len(fdArray))
 	}
 
 	buf := bytes.NewBuffer(make([]byte, 0, insns.Size()))
@@ -1456,7 +1457,9 @@ func findTargetInProgram(prog *Program, name string, progType ProgramType, attac
 func constructFDArray(insns asm.Instructions) (handles, error) {
 	fds := handles{}
 	for _, ins := range insns {
-		if !ins.IsLoadFromMap() {
+		// Loads by FD carry the map FD in the instruction itself, only loads
+		// by index need an entry in the FD array.
+		if !ins.HasMapIdx() {
 			continue
 		}
 
@@ -1467,18 +1470,16 @@ func constructFDArray(insns asm.Instructions) (handles, error) {
 		// The maps are owned by the caller, and must not be closed together with the other handles.
 		m := borrowedFD{fdEr}
 
-		if ins.Src == asm.PseudoMapIdx || ins.Src == asm.PseudoMapIdxValue {
-			mapIdx := int(ins.Constant & math.MaxUint32)
-			if mapIdx >= len(fds) {
-				fds = append(fds, make([]FDCloser, mapIdx-len(fds)+1)...)
-			}
-
-			if existing := fds[mapIdx]; existing != nil && existing.FD() != m.FD() {
-				return nil, fmt.Errorf("map FD mismatch for instruction: %v", ins)
-			}
-
-			fds[mapIdx] = m
+		mapIdx := int(ins.Constant & math.MaxUint32)
+		if mapIdx >= len(fds) {
+			fds = append(fds, make([]FDCloser, mapIdx-len(fds)+1)...)
 		}
+
+		if existing := fds[mapIdx]; existing != nil && existing.FD() != m.FD() {
+			return nil, fmt.Errorf("map FD mismatch for instruction: %v", ins)
+		}
+
+		fds[mapIdx] = m
 	}
 
 	for i, fd := range fds {

@@ -46,7 +46,6 @@ func (hs *handles) add(h FDCloser) (int, error) {
 }
 
 func (hs handles) fdArray() []int32 {
-	// first element of fda is reserved as no module can be indexed with 0
 	fda := []int32{}
 	for _, h := range hs {
 		fda = append(fda, int32(h.FD()))
@@ -263,7 +262,7 @@ const kfuncCallPoisonBase = 0xdedc0de
 // fixupKfuncs loops over all instructions in search for kfunc calls.
 // If at least one is found, the current kernels BTF and module BTFis are searched to set Instruction.Constant
 // and Instruction.Offset to the correct values.
-func fixupKfuncs(insns asm.Instructions, cache *btf.Cache, fdArray handles) (err error) {
+func fixupKfuncs(insns asm.Instructions, cache *btf.Cache, fdArray *handles) (err error) {
 	iter := insns.Iterate()
 	for iter.Next() {
 		ins := iter.Ins
@@ -338,9 +337,24 @@ fixups:
 			return fmt.Errorf("finding kfunc in kernel: %w", err)
 		}
 
-		idx, err := fdArray.add(module)
-		if err != nil {
-			return err
+		// A nil module means the kfunc lives in vmlinux, which is referred to
+		// by offset 0.
+		var idx int
+		if module != nil {
+			if len(*fdArray) == 0 {
+				// Offset 0 always refers to vmlinux, so a module can't occupy
+				// fd_array[0]. Pad the slot with the module itself, since the
+				// kernel requires every entry to be a valid map or BTF fd when
+				// fd_array_cnt is set.
+				if _, err := fdArray.add(borrowedFD{module}); err != nil {
+					return err
+				}
+			}
+
+			idx, err = fdArray.add(module)
+			if err != nil {
+				return err
+			}
 		}
 
 		if err := btf.CheckTypeCompatibility(kfm.Func.Type, target.(*btf.Func).Type); err != nil {

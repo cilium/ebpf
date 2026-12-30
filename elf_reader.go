@@ -19,6 +19,7 @@ import (
 	"github.com/cilium/ebpf/btf"
 	"github.com/cilium/ebpf/internal"
 	"github.com/cilium/ebpf/internal/platform"
+	"github.com/cilium/ebpf/internal/unix"
 	"github.com/cilium/ebpf/sys"
 )
 
@@ -125,6 +126,8 @@ func LoadCollectionSpecFromReader(rd io.ReaderAt) (*CollectionSpec, error) {
 			sections[idx] = newElfSection(sec, btfMapSection)
 		case isDataSection(sec.Name):
 			sections[idx] = newElfSection(sec, dataSection)
+		case strings.HasSuffix(sec.Name, ".signature"):
+			sections[idx] = newElfSection(sec, signatureSection)
 		case sec.Type == elf.SHT_REL:
 			// Store relocations under the section index of the target
 			relSections[elf.SectionIndex(sec.Info)] = sec
@@ -266,6 +269,7 @@ const (
 	programSection
 	dataSection
 	structOpsSection
+	signatureSection
 )
 
 type elfSection struct {
@@ -379,6 +383,11 @@ func (ec *elfCode) loadRelocations(relSections map[elf.SectionIndex]*elf.Section
 // The resulting map is indexed by function name.
 func (ec *elfCode) loadProgramSections() (map[string]*ProgramSpec, error) {
 
+	signatures, err := ec.loadSignatures()
+	if err != nil {
+		return nil, err
+	}
+
 	progs := make(map[string]*ProgramSpec)
 
 	// Generate a ProgramSpec for each function found in each program section.
@@ -415,6 +424,11 @@ func (ec *elfCode) loadProgramSections() (map[string]*ProgramSpec, error) {
 				KernelVersion: ec.version,
 				Instructions:  insns,
 				ByteOrder:     ec.ByteOrder,
+				Signature:     signatures[sec.Name],
+			}
+
+			if spec.Signature != nil {
+				spec.KeyringID = unix.KEY_SPEC_BPF_KEYRING
 			}
 
 			// Function names must be unique within a single ELF blob.
@@ -441,6 +455,31 @@ func (ec *elfCode) loadProgramSections() (map[string]*ProgramSpec, error) {
 	}
 
 	return progs, nil
+}
+
+func (ec *elfCode) loadSignatures() (map[string][]byte, error) {
+	signatures := make(map[string][]byte)
+
+	for _, sec := range ec.sections {
+		if sec.kind != signatureSection {
+			continue
+		}
+
+		if sec.ReaderAt == nil {
+			return nil, fmt.Errorf("compressed signature section is not supported")
+		}
+
+		sr := internal.NewBufferedSectionReader(sec, 0, int64(sec.Size))
+		data := make([]byte, sec.Size)
+		_, err := sr.Read(data)
+		if err != nil {
+			return nil, fmt.Errorf("reading signature section %s: %w", sec.Name, err)
+		}
+
+		signatures[strings.TrimSuffix(sec.Name, ".signature")] = data
+	}
+
+	return signatures, nil
 }
 
 // loadFunctions extracts instruction streams from the given program section

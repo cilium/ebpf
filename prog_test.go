@@ -677,6 +677,8 @@ func TestProgramSpecCopy(t *testing.T) {
 		"license",
 		1,
 		binary.LittleEndian,
+		nil,
+		0,
 	}
 
 	qt.Check(t, qt.IsNil((*ProgramSpec)(nil).Copy()))

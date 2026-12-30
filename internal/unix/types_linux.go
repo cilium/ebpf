@@ -87,6 +87,7 @@ const (
 	FSMOUNT_CLOEXEC            = linux.FSMOUNT_CLOEXEC
 	MSG_CMSG_CLOEXEC           = linux.MSG_CMSG_CLOEXEC
 	SizeofInt                  = linux.SizeofInt
+	KEY_SPEC_BPF_KEYRING       = -9
 )
 
 type Statfs_t = linux.Statfs_t

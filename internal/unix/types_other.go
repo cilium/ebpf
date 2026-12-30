@@ -81,6 +81,7 @@ const (
 	FSMOUNT_CLOEXEC
 	MSG_CMSG_CLOEXEC
 	SizeofInt
+	KEY_SPEC_BPF_KEYRING
 )
 
 type Statfs_t struct {

@@ -165,6 +165,14 @@ type ProgramSpec struct {
 
 	// The byte order this program was compiled for, may be nil.
 	ByteOrder binary.ByteOrder
+
+	// Signature contains the program's signature, if available.
+	//
+	// This is typically extracted from the .signature section in the ELF file.
+	Signature []byte
+
+	// KeyringID specifies the keyring which will be used to validate the signature.
+	KeyringID int32
 }
 
 // Copy returns a copy of the spec.
@@ -176,6 +184,8 @@ func (ps *ProgramSpec) Copy() *ProgramSpec {
 	cpy := *ps
 	cpy.Instructions = make(asm.Instructions, len(ps.Instructions))
 	copy(cpy.Instructions, ps.Instructions)
+	cpy.Signature = make([]byte, len(ps.Signature))
+	copy(cpy.Signature, ps.Signature)
 	return &cpy
 }
 
@@ -382,6 +392,12 @@ func newProgramWithOptions(spec *ProgramSpec, opts ProgramOptions) (result *Prog
 		attr.LineInfoRecSize = btf.LineInfoSize
 		attr.LineInfoCnt = uint32(len(lib)) / btf.LineInfoSize
 		attr.LineInfo = sys.SlicePointer(lib)
+	}
+
+	if spec.Signature != nil {
+		attr.Signature = sys.SlicePointer(spec.Signature)
+		attr.SignatureSize = uint32(len(spec.Signature))
+		attr.KeyringId = spec.KeyringID
 	}
 
 	var handle *btf.Handle

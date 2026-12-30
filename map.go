@@ -90,6 +90,9 @@ type MapSpec struct {
 	// The key and value type of this map. May be nil.
 	Key, Value btf.Type
 
+	// ExclProgHash contains the hash of the program that is exclusively allowed to access this map.
+	ExclProgHash []byte
+
 	// Tags is a list of btf_decl_tag attributes set on the map definition.
 	//
 	// Decorate a map definition with `__attribute__((btf_decl_tag("foo")))`.
@@ -123,6 +126,10 @@ func (ms *MapSpec) Copy() *MapSpec {
 	if cpy.Extra != nil {
 		extra := *cpy.Extra
 		cpy.Extra = &extra
+	}
+
+	if cpy.ExclProgHash != nil {
+		cpy.ExclProgHash = slices.Clone(cpy.ExclProgHash)
 	}
 
 	return &cpy
@@ -640,6 +647,11 @@ func (spec *MapSpec) createMap(inner *sys.FD, c *btf.Cache) (_ *Map, err error) 
 			attr.BtfKeyTypeId = 0
 			attr.BtfValueTypeId = 0
 		}
+	}
+
+	if spec.ExclProgHash != nil {
+		attr.ExclProgHash = sys.SlicePointer(spec.ExclProgHash)
+		attr.ExclProgHashSize = uint32(len(spec.ExclProgHash))
 	}
 
 	fd, err := sys.MapCreate(&attr)

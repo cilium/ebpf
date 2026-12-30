@@ -98,6 +98,7 @@ func TestMapSpecCopy(t *testing.T) {
 		&btf.Int{},
 		&btf.Int{},
 		nil,
+		nil,
 	}
 	a.InnerMap = a
 

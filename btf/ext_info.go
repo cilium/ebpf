@@ -213,19 +213,19 @@ func parseBTFExtHeader(r io.Reader, bo binary.ByteOrder) (*btfExtHeader, error) 
 // funcInfoStart returns the offset from the beginning of the .BTF.ext section
 // to the start of its func_info entries.
 func (h *btfExtHeader) funcInfoStart() int64 {
-	return int64(h.HdrLen + h.FuncInfoOff)
+	return int64(h.HdrLen) + int64(h.FuncInfoOff)
 }
 
 // lineInfoStart returns the offset from the beginning of the .BTF.ext section
 // to the start of its line_info entries.
 func (h *btfExtHeader) lineInfoStart() int64 {
-	return int64(h.HdrLen + h.LineInfoOff)
+	return int64(h.HdrLen) + int64(h.LineInfoOff)
 }
 
 // coreReloStart returns the offset from the beginning of the .BTF.ext section
 // to the start of its CO-RE relocation entries.
 func (h *btfExtHeader) coreReloStart(ch *btfExtCOREHeader) int64 {
-	return int64(h.HdrLen + ch.COREReloOff)
+	return int64(h.HdrLen) + int64(ch.COREReloOff)
 }
 
 // btfExtCOREHeader is found right after the btfExtHeader when its HdrLen
@@ -239,7 +239,7 @@ type btfExtCOREHeader struct {
 // header bytes are present, extHeader.HdrLen will be larger than the struct,
 // indicating the presence of a CO-RE extension header.
 func parseBTFExtCOREHeader(r io.Reader, bo binary.ByteOrder, extHeader *btfExtHeader) (*btfExtCOREHeader, error) {
-	extHdrSize := int64(binary.Size(&extHeader))
+	extHdrSize := int64(binary.Size(extHeader))
 	remainder := int64(extHeader.HdrLen) - extHdrSize
 
 	if remainder == 0 {
@@ -247,6 +247,10 @@ func parseBTFExtCOREHeader(r io.Reader, bo binary.ByteOrder, extHeader *btfExtHe
 	}
 
 	var coreHeader btfExtCOREHeader
+	if remainder < int64(binary.Size(&coreHeader)) {
+		return nil, fmt.Errorf("header length shorter than btfExtCOREHeader size")
+	}
+
 	if err := binary.Read(r, bo, &coreHeader); err != nil {
 		return nil, fmt.Errorf("can't read header: %v", err)
 	}
